@@ -3,7 +3,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useLocation } from '../../lib/router';
+import { usePathname } from 'next/navigation';
+import { Link } from '../../lib/router';
 import { useAuth, UserButton } from '@clerk/react';
 import { Menu, X, LayoutDashboard } from 'lucide-react';
 import { isLocalhost } from '../../utils/localDemoStore';
@@ -13,7 +14,7 @@ import './Navbar.css';
 export const Navbar = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { isSignedIn } = useAuth();
-  const location = useLocation();
+  const pathname = usePathname() || '/';
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   const toggleMobileMenu = () => {
@@ -27,7 +28,13 @@ export const Navbar = () => {
   // Close mobile menu when route or hash changes
   useEffect(() => {
     setIsMobileMenuOpen(false);
-  }, [location.pathname, location.hash]);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onHashChange = () => setIsMobileMenuOpen(false);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   // Close on Escape key and restore focus to trigger
   useEffect(() => {
@@ -43,7 +50,7 @@ export const Navbar = () => {
   }, [isMobileMenuOpen]);
 
   const orgHref = isLocalhost() ? '/organization' : 'https://app.gtmobserver.com/organization';
-  const isDocs = location.pathname === '/docs';
+  const isDocs = pathname === '/docs';
 
   return (
     <motion.nav

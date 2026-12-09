@@ -1076,6 +1076,91 @@ html[data-theme="light"] .btn-deploy-bulk svg {
   stroke: #FFFFFF !important;
 }
 
+/* Onboarding step indicator, choice cards & back buttons in light mode */
+html[data-theme="light"] .onboarding-step-btn {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #475569 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+html[data-theme="light"] .onboarding-step-btn:hover {
+  background: #F8FAFC !important;
+  border-color: rgba(0, 122, 135, 0.35) !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn .onboarding-step-icon {
+  background: #F1F5F9 !important;
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn .onboarding-step-kicker {
+  color: #64748B !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn .onboarding-step-label {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-current {
+  background: #E6F6F8 !important;
+  border-color: #66C7D2 !important;
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-current .onboarding-step-icon {
+  background: rgba(0, 122, 135, 0.14) !important;
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-current .onboarding-step-kicker {
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-current .onboarding-step-label {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-done {
+  background: #ECFDF5 !important;
+  border-color: #6EE7B7 !important;
+  color: #047857 !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-done .onboarding-step-icon {
+  background: rgba(5, 150, 105, 0.14) !important;
+  color: #047857 !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-done .onboarding-step-kicker {
+  color: #047857 !important;
+}
+
+html[data-theme="light"] .onboarding-step-btn.is-done .onboarding-step-label {
+  color: #065F46 !important;
+}
+
+html[data-theme="light"] .onboarding-choice-card {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme="light"] .onboarding-choice-card:hover:not(.active) {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.2) !important;
+}
+
+html[data-theme="light"] .onboarding-back-btn {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .onboarding-back-btn:hover:not(:disabled) {
+  background: #F1F5F9 !important;
+  color: #0F172A !important;
+}
+
 /* Fix "+ New Organization" & "Manage Access" cyan pills */
 html[data-theme="light"] .org-scope-pill[style*="0, 240, 255"],
 html[data-theme="light"] .org-scope-pill[style*="#00F0FF" i] {
@@ -1620,11 +1705,11 @@ html[data-theme="light"] .settings-sidebar .sidebar-link.active {
   color: #0284C7;
 }
 
-/* Inline dark surface / white text fallback for JSX cards */
-html[data-theme="light"] div[style*="rgba(18, 18, 24"],
-html[data-theme="light"] div[style*="rgba(10, 12, 18"],
-html[data-theme="light"] div[style*="rgba(15, 23, 38"],
-html[data-theme="light"] div[style*="rgba(15, 23, 42"] {
+/* Inline dark surface / white text fallback for JSX cards & controls */
+html[data-theme="light"] :where(div, button)[style*="rgba(18, 18, 24"],
+html[data-theme="light"] :where(div, button)[style*="rgba(10, 12, 18"],
+html[data-theme="light"] :where(div, button)[style*="rgba(15, 23, 38"],
+html[data-theme="light"] :where(div, button)[style*="rgba(15, 23, 42"] {
   background: rgba(255, 255, 255, 0.92) !important;
   border-color: rgba(15, 23, 42, 0.1) !important;
   color: #0F172A !important;

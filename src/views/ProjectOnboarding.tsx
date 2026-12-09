@@ -673,6 +673,7 @@ export const ProjectOnboarding: React.FC = () => {
               <button
                 key={s.num}
                 type="button"
+                className={`onboarding-step-btn${isCurrent ? ' is-current' : isDone ? ' is-done' : ''}`}
                 onClick={() => {
                   if (s.num === 1 || projectName.trim()) setStep(s.num);
                 }}
@@ -699,6 +700,7 @@ export const ProjectOnboarding: React.FC = () => {
                 }}
               >
                 <div
+                  className="onboarding-step-icon"
                   style={{
                     width: '28px',
                     height: '28px',
@@ -717,8 +719,9 @@ export const ProjectOnboarding: React.FC = () => {
                   {isDone ? <CheckCircle2 size={16} /> : <Icon size={16} />}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.68rem', opacity: 0.8, fontWeight: 700 }}>STEP {s.num}</div>
+                  <div className="onboarding-step-kicker" style={{ fontSize: '0.68rem', opacity: 0.8, fontWeight: 700 }}>STEP {s.num}</div>
                   <div
+                    className="onboarding-step-label"
                     style={{
                       fontSize: '0.84rem',
                       fontWeight: 700,
@@ -835,6 +838,7 @@ export const ProjectOnboarding: React.FC = () => {
                         <button
                           key={wt.value}
                           type="button"
+                          className={`onboarding-choice-card${active ? ' active' : ''}`}
                           onClick={() => setWebsiteType(wt.value)}
                           style={{
                             textAlign: 'left',
@@ -1027,6 +1031,7 @@ export const ProjectOnboarding: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2rem', gap: '1rem' }}>
                   <button
                     type="button"
+                    className="onboarding-back-btn"
                     onClick={() => setStep(1)}
                     style={{
                       padding: '0.75rem 1.25rem',
@@ -1177,6 +1182,7 @@ export const ProjectOnboarding: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2rem', gap: '1rem' }}>
                   <button
                     type="button"
+                    className="onboarding-back-btn"
                     onClick={() => setStep(2)}
                     style={{
                       padding: '0.75rem 1.25rem',
@@ -1552,6 +1558,7 @@ export const ProjectOnboarding: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
+                    className="onboarding-back-btn"
                     onClick={() => setStep(3)}
                     disabled={submitting}
                     style={{

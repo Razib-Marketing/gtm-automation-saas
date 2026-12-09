@@ -13,7 +13,8 @@ import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { CookieConsent } from './ui/CookieConsent';
 import { AccessibilityWidgetTheme } from './ui/AccessibilityWidgetTheme';
 import { WorkspaceSkeleton } from './ui/WorkspaceSkeleton';
-import { useLocation, useNavigate } from '../lib/router';
+import { usePathname } from 'next/navigation';
+import { useNavigate } from '../lib/router';
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -67,31 +68,32 @@ const INNER_APP_PREFIXES = [
 ];
 
 const AppLayoutContent: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const location = useLocation();
+  const pathname = usePathname() || '/';
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const isMarketingDomain = hostname === 'gtmobserver.com' || hostname === 'www.gtmobserver.com';
 
   const isInnerApp = INNER_APP_PREFIXES.some(
-    (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`)
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 
   const isAuthPage =
-    location.pathname.startsWith('/sign-in') ||
-    location.pathname.startsWith('/sign-up') ||
-    location.pathname.startsWith('/choose-organization');
+    pathname.startsWith('/sign-in') ||
+    pathname.startsWith('/sign-up') ||
+    pathname.startsWith('/choose-organization');
 
   useEffect(() => {
-    if (isMarketingDomain && isInnerApp) {
+    if (isMarketingDomain && isInnerApp && typeof window !== 'undefined') {
       window.location.replace(
-        `https://app.gtmobserver.com${location.pathname}${location.search}${location.hash}`
+        `https://app.gtmobserver.com${pathname}${window.location.search}${window.location.hash}`
       );
     }
-  }, [location.pathname, location.search, location.hash, isMarketingDomain, isInnerApp]);
+  }, [pathname, isMarketingDomain, isInnerApp]);
 
   useEffect(() => {
-    if (location.hash) {
+    const hash = typeof window !== 'undefined' ? window.location.hash : '';
+    if (hash) {
       setTimeout(() => {
-        const id = location.hash.replace('#', '');
+        const id = hash.replace('#', '');
         const element = document.getElementById(id);
         if (element) {
           element.scrollIntoView({ behavior: 'smooth' });
@@ -102,7 +104,7 @@ const AppLayoutContent: React.FC<{ children: React.ReactNode }> = ({ children })
     }
 
     if (typeof window !== 'undefined') {
-      const currentPath = location.pathname;
+      const currentPath = pathname;
       const host = window.location.hostname;
       const isApp = host === 'app.gtmobserver.com' || host === 'dashboard.gtmobserver.com';
       const cleanPath = currentPath === '' ? '/' : currentPath;
@@ -124,13 +126,13 @@ const AppLayoutContent: React.FC<{ children: React.ReactNode }> = ({ children })
       const twitterUrl = document.querySelector('meta[name="twitter:url"]');
       if (twitterUrl) twitterUrl.setAttribute('content', canonicalHref);
     }
-  }, [location.pathname, location.hash]);
+  }, [pathname]);
 
   const content = isAuthPage ? (
     children
   ) : (
     <AnimatePresence mode="wait">
-      <React.Fragment key={location.pathname}>{children}</React.Fragment>
+      <React.Fragment key={pathname}>{children}</React.Fragment>
     </AnimatePresence>
   );
 
@@ -140,17 +142,25 @@ const AppLayoutContent: React.FC<{ children: React.ReactNode }> = ({ children })
       {!isInnerApp && !isAuthPage && <Navbar />}
 
       {isInnerApp ? (
-        <WorkspaceProvider>
-          <div className="inner-app-layout">
-            <Sidebar />
-            <main id="main-content" tabIndex={-1} className="inner-main-content">
-              {content}
-            </main>
-          </div>
-        </WorkspaceProvider>
+        <Suspense fallback={<WorkspaceSkeleton label="Loading GTMObserver..." />}>
+          <WorkspaceProvider>
+            <div className="inner-app-layout">
+              <Sidebar />
+              <main id="main-content" tabIndex={-1} className="inner-main-content">
+                {content}
+              </main>
+            </div>
+          </WorkspaceProvider>
+        </Suspense>
       ) : (
         <main id="main-content" tabIndex={-1} className="main-content">
-          {content}
+          {isAuthPage ? (
+            <Suspense fallback={<WorkspaceSkeleton label="Loading GTMObserver..." />}>
+              {content}
+            </Suspense>
+          ) : (
+            content
+          )}
         </main>
       )}
 
@@ -227,9 +237,7 @@ const ClerkProviderWithTheme: React.FC<{ children: React.ReactNode }> = ({ child
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return (
     <ThemeProvider>
-      <Suspense fallback={<WorkspaceSkeleton label="Loading GTMObserver..." />}>
-        <ClerkProviderWithTheme>{children}</ClerkProviderWithTheme>
-      </Suspense>
+      <ClerkProviderWithTheme>{children}</ClerkProviderWithTheme>
     </ThemeProvider>
   );
 };
