@@ -19,7 +19,7 @@ import { FAQSection } from '../components/sections/FAQSection';
 import { ContactSection } from '../components/sections/ContactSection';
 import { pushDataLayer } from '../utils/analytics';
 import { Link } from '../lib/router';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import './Home.css';
 
 export const Home = () => {

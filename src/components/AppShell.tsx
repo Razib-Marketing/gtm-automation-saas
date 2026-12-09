@@ -2,8 +2,8 @@
 'use client';
 
 import React, { Suspense, useEffect, useCallback } from 'react';
-import { ClerkProvider } from '@clerk/clerk-react';
-import { dark } from '@clerk/themes';
+import { ClerkProvider } from '@clerk/react';
+import { dark } from '@clerk/ui/themes';
 import { AnimatePresence } from 'framer-motion';
 import { Navbar } from './layout/Navbar';
 import { Sidebar } from './layout/Sidebar';
@@ -200,6 +200,7 @@ const ClerkProviderWithTheme: React.FC<{ children: React.ReactNode }> = ({ child
       signUpUrl="/sign-up"
       signInFallbackRedirectUrl="/organization"
       signUpFallbackRedirectUrl="/organization"
+      afterSignOutUrl="https://gtmobserver.com"
       taskUrls={{ 'choose-organization': '/choose-organization' }}
       allowedRedirectOrigins={[
         'https://gtmobserver.com',
@@ -208,11 +209,11 @@ const ClerkProviderWithTheme: React.FC<{ children: React.ReactNode }> = ({ child
         'https://dashboard.gtmobserver.com',
       ]}
       appearance={{
-        baseTheme: isLight ? undefined : dark,
+        theme: isLight ? undefined : dark,
         variables: {
           colorPrimary: isLight ? '#007A87' : '#00F0FF',
           colorBackground: isLight ? '#FFFFFF' : '#121212',
-          colorText: isLight ? '#0F172A' : '#FFFFFF',
+          colorForeground: isLight ? '#0F172A' : '#FFFFFF',
         },
       }}
     >

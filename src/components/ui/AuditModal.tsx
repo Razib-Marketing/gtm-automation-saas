@@ -3,7 +3,7 @@
 import { useMemo, useRef, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, Tag, Zap, AlertTriangle, Info, CheckCircle2, FileDown, Box, Loader2 } from 'lucide-react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import './AuditModal.css';
 
 interface AuditModalProps {

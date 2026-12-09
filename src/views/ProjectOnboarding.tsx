@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { useAuth, useUser } from '@clerk/clerk-react';
+import { useAuth, useUser } from '@clerk/react';
 import { useNavigate, useLocation } from '../lib/router';
 import { motion, AnimatePresence } from 'framer-motion';
 import {

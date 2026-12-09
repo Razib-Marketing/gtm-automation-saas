@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { FolderKanban, ShieldAlert, ExternalLink } from 'lucide-react';
 import { PageTransition } from '../components/ui/PageTransition';
-import { useUser, useAuth } from '@clerk/clerk-react';
+import { useUser, useAuth } from '@clerk/react';
 import { startGoogleOAuth } from '../utils/googleOAuth';
 import './Dashboard.css';
 

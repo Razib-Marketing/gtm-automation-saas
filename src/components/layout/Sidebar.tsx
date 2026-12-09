@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Link, useLocation } from '../../lib/router';
-import { UserButton, useClerk, useUser } from '@clerk/clerk-react';
+import { UserButton, useClerk, useUser } from '@clerk/react';
 import {
   LayoutDashboard,
   FolderKanban,
@@ -588,7 +588,6 @@ export const Sidebar: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', width: '100%' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', width: '100%' }}>
                 <UserButton
-                  afterSignOutUrl="https://gtmobserver.com"
                   appearance={{ elements: { userButtonAvatarBox: { width: '2.4rem', height: '2.4rem' } } }}
                 />
                 <div className="sidebar-user-info">

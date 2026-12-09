@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import { Loader2, FolderX } from 'lucide-react';
 import { Link, Navigate } from '../lib/router';
 import { useWorkspace, SubscriptionGate } from '../context/WorkspaceContext';

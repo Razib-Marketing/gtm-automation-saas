@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useAuth, useUser } from '@clerk/clerk-react';
+import { useAuth, useUser } from '@clerk/react';
 import {
   ShieldAlert, Plus, Activity, Mail, Trash2, Home, LogOut, Pencil, Bell,
   Send, X, Sparkles, Layers, Check, CheckCircle2, AlertTriangle, Info, Zap, Clock,

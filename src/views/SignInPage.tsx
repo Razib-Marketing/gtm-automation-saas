@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { SignIn, ClerkLoaded, ClerkLoading, useAuth, useSession } from '@clerk/clerk-react';
+import { SignIn, ClerkLoaded, ClerkLoading, useAuth, useSession } from '@clerk/react';
 import { useLocation, useNavigate, Link } from '../lib/router';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { ThemeToggle } from '../components/ui/ThemeToggle';

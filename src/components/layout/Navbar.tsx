@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation } from '../../lib/router';
-import { useAuth, UserButton } from '@clerk/clerk-react';
+import { useAuth, UserButton } from '@clerk/react';
 import { Menu, X, LayoutDashboard } from 'lucide-react';
 import { isLocalhost } from '../../utils/localDemoStore';
 import { ThemeToggle } from '../ui/ThemeToggle';

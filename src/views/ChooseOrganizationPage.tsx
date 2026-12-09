@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { TaskChooseOrganization, CreateOrganization, ClerkLoaded, ClerkLoading, useAuth, useSession } from '@clerk/clerk-react';
-import { dark } from '@clerk/themes';
+import { TaskChooseOrganization, CreateOrganization, ClerkLoaded, ClerkLoading, useAuth, useSession } from '@clerk/react';
+import { dark } from '@clerk/ui/themes';
 import { useNavigate, Link } from '../lib/router';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
@@ -96,11 +96,11 @@ export const ChooseOrganizationPage = () => {
             <TaskChooseOrganization
               redirectUrlComplete="/organization"
               appearance={{
-                baseTheme: isLight ? undefined : dark,
+                theme: isLight ? undefined : dark,
                 variables: {
                   colorPrimary: isLight ? '#0284C7' : '#00F0FF',
                   colorBackground: isLight ? '#FFFFFF' : '#0E1420',
-                  colorText: isLight ? '#0F172A' : '#F9FAFB',
+                  colorForeground: isLight ? '#0F172A' : '#F9FAFB',
                   borderRadius: '12px'
                 }
               }}
@@ -108,14 +108,13 @@ export const ChooseOrganizationPage = () => {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.15rem', width: '100%', maxWidth: '460px' }}>
               <CreateOrganization
-                routing="virtual"
                 afterCreateOrganizationUrl="/organization"
                 appearance={{
-                  baseTheme: isLight ? undefined : dark,
+                  theme: isLight ? undefined : dark,
                   variables: {
                     colorPrimary: isLight ? '#0284C7' : '#00F0FF',
                     colorBackground: isLight ? '#FFFFFF' : '#0E1420',
-                    colorText: isLight ? '#0F172A' : '#F9FAFB',
+                    colorForeground: isLight ? '#0F172A' : '#F9FAFB',
                     borderRadius: '12px'
                   }
                 }}

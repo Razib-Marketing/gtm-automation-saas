@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useAuth, useUser } from '@clerk/clerk-react';
+import { useAuth, useUser } from '@clerk/react';
 import { Link } from '../lib/router';
 import { Check, X, Shield, Sparkles, Loader2 } from 'lucide-react';
 import { pushDataLayer } from '../utils/analytics';

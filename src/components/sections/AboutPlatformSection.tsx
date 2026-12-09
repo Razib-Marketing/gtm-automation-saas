@@ -18,7 +18,7 @@ import {
   Users 
 } from 'lucide-react';
 import { Link } from '../../lib/router';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import './AboutPlatformSection.css';
 
 export const AboutPlatformSection: React.FC = () => {

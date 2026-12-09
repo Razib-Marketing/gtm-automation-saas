@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from '../lib/router';
-import { useAuth, useClerk, useOrganizationList } from '@clerk/clerk-react';
+import { useAuth, useClerk, useOrganizationList } from '@clerk/react';
 import {
   ArrowLeft,
   Building2,

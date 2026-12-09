@@ -15,7 +15,7 @@ import {
   Globe,
   Loader2
 } from 'lucide-react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import './AuditModal.css';
 
 interface Ga4AuditModalProps {

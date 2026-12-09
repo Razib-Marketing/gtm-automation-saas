@@ -7,7 +7,7 @@ import { Zap, ShieldCheck } from 'lucide-react';
 import { Link } from '../lib/router';
 import { GA4Dashboard } from '../components/analytics/GA4Dashboard';
 import { PageTransition } from '../components/ui/PageTransition';
-import { useUser, useAuth } from '@clerk/clerk-react';
+import { useUser, useAuth } from '@clerk/react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { getSandboxState } from '../utils/localDemoStore';
 import type { Project } from '../types/project';

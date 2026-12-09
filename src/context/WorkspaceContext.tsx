@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useAuth, useUser, useOrganization, useOrganizationList, useSession } from '@clerk/clerk-react';
+import { useAuth, useUser, useOrganization, useOrganizationList, useSession } from '@clerk/react';
 import { Navigate, useLocation } from '../lib/router';
 import { WorkspaceSkeleton } from '../components/ui/WorkspaceSkeleton';
 import type { Project, Organization } from '../types/project';

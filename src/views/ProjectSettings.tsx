@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import { useNavigate } from '../lib/router';
 import { startGoogleOAuth, disconnectGoogleOAuth } from '../utils/googleOAuth';
 import {

@@ -12,8 +12,8 @@
     "deploy": "opennextjs-cloudflare build && wrangler deploy"
   },
   "dependencies": {
-    "@clerk/clerk-react": "^5.61.8",
-    "@clerk/themes": "^2.4.57",
+    "@clerk/react": "^6.20.1",
+    "@clerk/ui": "^1.47.2",
     "@opennextjs/cloudflare": "^1.20.19",
     "@stripe/stripe-js": "^9.8.0",
     "embla-carousel-autoplay": "^8.6.0",

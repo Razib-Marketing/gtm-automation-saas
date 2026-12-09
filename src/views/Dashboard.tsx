@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useLocation } from '../lib/router';
-import { useUser, useAuth, RedirectToSignIn, UserButton } from '@clerk/clerk-react';
+import { useUser, useAuth, RedirectToSignIn, UserButton } from '@clerk/react';
 import { PageTransition } from '../components/ui/PageTransition';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { Tag, CheckCircle2, LayoutDashboard, Settings, Layers, Code2, AlertCircle, Loader2, Key, HelpCircle, X, ShieldAlert, Activity, Play, LogOut, Home, FileText, Download, ChevronRight, Lock, Sparkles } from 'lucide-react';

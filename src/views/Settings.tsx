@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { UserProfile, useUser, useAuth } from '@clerk/clerk-react';
+import { UserProfile, useUser, useAuth } from '@clerk/react';
 import { useNavigate } from '../lib/router';
 import { CreditCard, User, Sparkles, AlertCircle, ArrowUpCircle, Clock, Check, ExternalLink, Link2, Unlink, CheckCircle2 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -9,7 +9,7 @@ import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { getTimezoneOptions, getBrowserTimezone } from '../data/observerTemplates';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useTheme } from '../context/ThemeContext';
-import { dark } from '@clerk/themes';
+import { dark } from '@clerk/ui/themes';
 import { startGoogleOAuth, disconnectGoogleOAuth } from '../utils/googleOAuth';
 import { setSandboxGoogleConnected } from '../utils/localDemoStore';
 import './Settings.css';
@@ -606,11 +606,11 @@ export const Settings = () => {
               >
                 <UserProfile 
                   appearance={{
-                    baseTheme: isLight ? undefined : dark,
+                    theme: isLight ? undefined : dark,
                     variables: {
                       colorPrimary: isLight ? '#0284C7' : '#00F0FF',
                       colorBackground: isLight ? '#FFFFFF' : '#121212',
-                      colorText: isLight ? '#0F172A' : '#FFFFFF'
+                      colorForeground: isLight ? '#0F172A' : '#FFFFFF'
                     },
                     elements: isLight
                       ? {

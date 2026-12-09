@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { PlayCircle, Code2, Check, AlertCircle } from 'lucide-react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import './SocialTrackingModule.css'; // Reusing the same CSS
 
 interface VideoTrackingModuleProps {

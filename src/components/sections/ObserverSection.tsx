@@ -7,7 +7,7 @@ import {
   ArrowRight, Filter 
 } from 'lucide-react';
 import { Link } from '../../lib/router';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/react';
 import { pushDataLayer } from '../../utils/analytics';
 import './ObserverSection.css';
 

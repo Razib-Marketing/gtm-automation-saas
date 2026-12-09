@@ -3,7 +3,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from '../lib/router';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useAuth, useClerk } from '@clerk/clerk-react';
+import { useAuth, useClerk } from '@clerk/react';
 import {
   FolderKanban,
   PlusCircle,

@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { OrganizationSwitcher, OrganizationProfile, useAuth, useClerk } from '@clerk/clerk-react';
-import { dark } from '@clerk/themes';
+import { OrganizationSwitcher, OrganizationProfile, useAuth, useClerk } from '@clerk/react';
+import { dark } from '@clerk/ui/themes';
 import { Building2, AlertCircle, Plus, User } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -111,11 +111,11 @@ export const ClerkOrgSwitcherWidget: React.FC<{
         afterCreateOrganizationUrl="/organization"
         afterLeaveOrganizationUrl="/organization?scope=personal"
         appearance={{
-          baseTheme: isLight ? undefined : dark,
+          theme: isLight ? undefined : dark,
           variables: {
             colorPrimary: isLight ? '#0284C7' : '#00F0FF',
             colorBackground: isLight ? '#FFFFFF' : '#0E1420',
-            colorText: isLight ? '#0F172A' : '#F9FAFB',
+            colorForeground: isLight ? '#0F172A' : '#F9FAFB',
             borderRadius: '10px'
           },
           elements: {
@@ -227,11 +227,11 @@ export const ClerkOrgProfileWidget: React.FC<{ isSandboxMode?: boolean }> = ({ i
           <OrganizationProfile
             routing="hash"
             appearance={{
-              baseTheme: isLight ? undefined : dark,
+              theme: isLight ? undefined : dark,
               variables: {
                 colorPrimary: isLight ? '#0284C7' : '#00F0FF',
                 colorBackground: isLight ? '#FFFFFF' : '#0E1420',
-                colorText: isLight ? '#0F172A' : '#F9FAFB',
+                colorForeground: isLight ? '#0F172A' : '#F9FAFB',
                 borderRadius: '12px'
               }
             }}
