@@ -1,7 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+'use client';
+
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth, useUser, useOrganization, useOrganizationList, useSession } from '@clerk/clerk-react';
-import { Navigate, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Navigate, useLocation } from '../lib/router';
+import { WorkspaceSkeleton } from '../components/ui/WorkspaceSkeleton';
 import type { Project, Organization } from '../types/project';
 import {
   isLocalhost,
@@ -25,6 +27,7 @@ interface WorkspaceContextValue {
   clerkOrgName: string | null;
   clerkOrgRole: string | null;
   activeClerkMirrorOrg: Organization | null;
+  preferredOrgRedirectPath: string | null;
   organizations: Organization[];
   projects: Project[];
   trashedProjects: Project[];
@@ -33,6 +36,7 @@ interface WorkspaceContextValue {
   loading: boolean;
   isSandboxMode: boolean;
   refreshWorkspace: () => Promise<void>;
+  syncClerkOrganization: (targetClerkOrgId: string | null) => Promise<void>;
   removeOrganization: (org: Organization) => Promise<{ ok: boolean; error?: string }>;
   getProjectById: (id?: string) => Project | undefined;
   getOrganizationById: (id?: string) => Organization | undefined;
@@ -50,6 +54,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   clerkOrgName: null,
   clerkOrgRole: null,
   activeClerkMirrorOrg: null,
+  preferredOrgRedirectPath: null,
   organizations: [],
   projects: [],
   trashedProjects: [],
@@ -58,6 +63,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   loading: true,
   isSandboxMode: false,
   refreshWorkspace: async () => {},
+  syncClerkOrganization: async () => {},
   removeOrganization: async () => ({ ok: false }),
   getProjectById: () => undefined,
   getOrganizationById: () => undefined
@@ -85,6 +91,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [clerkTimedOutLocally, setClerkTimedOutLocally] = useState(false);
 
   const localEnv = isLocalhost();
+  const userId = user?.id || null;
+  const userEmail = user?.primaryEmailAddress?.emailAddress || '';
+  const hydratedCacheUserRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!localEnv || isLoaded) return;
@@ -125,7 +134,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    if (!isSignedIn || !user) {
+    if (!isSignedIn || !userId) {
+      try {
+        if (hydratedCacheUserRef.current) {
+          window.sessionStorage.removeItem(`gtm_ws_cache_v1_${hydratedCacheUserRef.current}`);
+          hydratedCacheUserRef.current = null;
+        }
+      } catch (_) {}
       setOrganizations([]);
       setProjects([]);
       setTrashedProjects([]);
@@ -139,7 +154,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    setLoading(true);
+    const cacheKey = `gtm_ws_cache_v1_${userId}`;
+    let hasWarmCache = hydratedCacheUserRef.current === userId;
+    if (!hasWarmCache) {
+      try {
+        const rawCached = window.sessionStorage.getItem(cacheKey);
+        if (rawCached) {
+          const parsed = JSON.parse(rawCached);
+          if (parsed && parsed.ts && Date.now() - parsed.ts < 5 * 60 * 1000) {
+            if (parsed.userTier) setUserTier(parsed.userTier);
+            setWorkspaceLimit(Number(parsed.workspaceLimit || 0));
+            setIsUnlimited(Boolean(parsed.isUnlimited));
+            setHasPolarCustomer(Boolean(parsed.hasPolarCustomer));
+            setHasSharedAccess(Boolean(parsed.hasSharedAccess));
+            setGoogleConnected(Boolean(parsed.googleConnected));
+            if (Array.isArray(parsed.organizations)) setOrganizations(parsed.organizations);
+            if (Array.isArray(parsed.projects)) setProjects(parsed.projects);
+            if (Array.isArray(parsed.trashedProjects)) setTrashedProjects(parsed.trashedProjects);
+            hydratedCacheUserRef.current = userId;
+            hasWarmCache = true;
+            setLoading(false);
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!hasWarmCache) {
+      setLoading(true);
+    }
+
     try {
       const token = await getToken();
       if (!token) {
@@ -148,49 +191,80 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       const authHeaders = { Authorization: `Bearer ${token}` };
-      const email = user.primaryEmailAddress?.emailAddress || '';
       const orgEndpoint = clerkOrg?.name
         ? `/api/organizations?clerkOrgName=${encodeURIComponent(clerkOrg.name)}`
         : '/api/organizations';
 
-      // Sync active Clerk Organization into D1 mirror first so downstream checks/projects see it immediately
-      const orgRes = await fetch(orgEndpoint, { headers: authHeaders });
-      const orgData = await orgRes.json().catch(() => ({}));
-
-      const [meRes, authRes, projRes] = await Promise.all([
-        fetch(`/api/user/me?email=${encodeURIComponent(email)}`, { headers: authHeaders }),
+      // Fire all 4 workspace endpoints in parallel to avoid sequential round-trip waterfalls
+      const [orgRes, meRes, authRes, projRes] = await Promise.all([
+        fetch(orgEndpoint, { headers: authHeaders }),
+        fetch(`/api/user/me?email=${encodeURIComponent(userEmail)}`, { headers: authHeaders }),
         fetch('/api/auth/status', { headers: authHeaders }),
         fetch('/api/projects', { headers: authHeaders })
       ]);
 
-      const meData = await meRes.json().catch(() => ({}));
-      const authData = await authRes.json().catch(() => ({}));
-      const projData = await projRes.json().catch(() => ({}));
+      const [orgData, meData, authData, projData] = await Promise.all([
+        orgRes.json().catch(() => ({})),
+        meRes.json().catch(() => ({})),
+        authRes.json().catch(() => ({})),
+        projRes.json().catch(() => ({}))
+      ]);
+
+      const nextTier = (meRes.ok && meData?.subscription_tier) ? meData.subscription_tier : 'free';
+      const nextLimit = (meRes.ok && meData?.subscription_tier) ? Number(meData.workspace_limit || 0) : 0;
+      const nextUnlimited = (meRes.ok && meData?.subscription_tier) ? Boolean(meData.is_unlimited) : false;
+      const nextPolarCust = (meRes.ok && meData?.subscription_tier) ? Boolean(meData.has_polar_customer) : false;
+      const nextShared = Boolean(meData?.has_shared_access);
+      const nextGoogle = authRes.ok ? Boolean(authData?.hasAuth) : false;
+      const nextOrgs = orgRes.ok && Array.isArray(orgData?.organizations) ? orgData.organizations : [];
+      const nextProjects = projRes.ok && Array.isArray(projData?.projects) ? projData.projects : [];
+      const nextTrashed = projRes.ok && Array.isArray(projData?.trashedProjects) ? projData.trashedProjects : [];
 
       if (meRes.ok && meData?.subscription_tier) {
-        setUserTier(meData.subscription_tier);
-        setWorkspaceLimit(Number(meData.workspace_limit || 0));
-        setIsUnlimited(Boolean(meData.is_unlimited));
-        setHasPolarCustomer(Boolean(meData.has_polar_customer));
+        setUserTier(nextTier);
+        setWorkspaceLimit(nextLimit);
+        setIsUnlimited(nextUnlimited);
+        setHasPolarCustomer(nextPolarCust);
       }
-      setHasSharedAccess(Boolean(meData?.has_shared_access));
+      setHasSharedAccess(nextShared);
 
       if (authRes.ok) {
-        setGoogleConnected(Boolean(authData?.hasAuth));
+        setGoogleConnected(nextGoogle);
       }
       if (orgRes.ok && Array.isArray(orgData?.organizations)) {
-        setOrganizations(orgData.organizations);
+        setOrganizations(nextOrgs);
       }
       if (projRes.ok && Array.isArray(projData?.projects)) {
-        setProjects(projData.projects);
-        setTrashedProjects(Array.isArray(projData?.trashedProjects) ? projData.trashedProjects : []);
+        setProjects(nextProjects);
+        setTrashedProjects(nextTrashed);
+      }
+
+      if (meRes.ok && orgRes.ok && projRes.ok) {
+        hydratedCacheUserRef.current = userId;
+        try {
+          window.sessionStorage.setItem(
+            cacheKey,
+            JSON.stringify({
+              ts: Date.now(),
+              userTier: nextTier,
+              workspaceLimit: nextLimit,
+              isUnlimited: nextUnlimited,
+              hasPolarCustomer: nextPolarCust,
+              hasSharedAccess: nextShared,
+              googleConnected: nextGoogle,
+              organizations: nextOrgs,
+              projects: nextProjects,
+              trashedProjects: nextTrashed
+            })
+          );
+        } catch (_) {}
       }
     } catch (err) {
       console.error('Failed to load workspace context:', err);
     } finally {
       setLoading(false);
     }
-  }, [effectiveLoaded, isSandboxMode, isSignedIn, user, getToken, orgId, clerkOrg?.name]);
+  }, [effectiveLoaded, isSandboxMode, isSignedIn, userId, userEmail, getToken, orgId, clerkOrg?.name]);
 
   useEffect(() => {
     loadWorkspace();
@@ -229,6 +303,55 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const activeClerkMirrorOrg = useMemo(
     () => organizations.find((o) => clerkOrgId && o.clerk_org_id === clerkOrgId) || null,
     [organizations, clerkOrgId]
+  );
+
+  const preferredOrgRedirectPath = useMemo(() => {
+    if (loading || !effectiveLoaded) return null;
+
+    if (activeClerkMirrorOrg) {
+      return `/organizations/${encodeURIComponent(activeClerkMirrorOrg.id)}`;
+    }
+
+    const personalCount = projects.filter(
+      (p) => !p.organization_id && (p.accessSource || 'owner') === 'owner'
+    ).length;
+    const sharedCount = projects.filter((p) => p.accessSource && p.accessSource !== 'owner').length;
+    const invitedOrg = organizations.find((o) => o.role && o.role !== 'owner');
+
+    if (invitedOrg && (personalCount === 0 || !hasActiveSubscription)) {
+      return `/organizations/${encodeURIComponent(invitedOrg.id)}`;
+    }
+
+    if (!hasActiveSubscription && organizations.length === 1 && personalCount === 0) {
+      return `/organizations/${encodeURIComponent(organizations[0].id)}`;
+    }
+
+    if (!hasActiveSubscription && organizations.length === 0 && personalCount === 0 && sharedCount > 0) {
+      return '/organization?scope=shared';
+    }
+
+    return null;
+  }, [loading, effectiveLoaded, activeClerkMirrorOrg, projects, organizations, hasActiveSubscription]);
+
+  const syncClerkOrganization = useCallback(
+    async (targetClerkOrgId: string | null) => {
+      if (isSandboxMode || !isSignedIn || !setActive) return;
+      if (!targetClerkOrgId) {
+        if (orgId) {
+          try {
+            await setActive({ organization: null });
+          } catch (_) {}
+        }
+        return;
+      }
+      if (orgId === targetClerkOrgId) return;
+      const isMember = userMemberships.data?.some((m) => m.organization.id === targetClerkOrgId);
+      if (!isMember) return;
+      try {
+        await setActive({ organization: targetClerkOrgId });
+      } catch (_) {}
+    },
+    [isSandboxMode, isSignedIn, setActive, orgId, userMemberships.data]
   );
 
   const getProjectById = useCallback(
@@ -327,6 +450,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         clerkOrgName,
         clerkOrgRole,
         activeClerkMirrorOrg,
+        preferredOrgRedirectPath,
         organizations,
         projects,
         trashedProjects,
@@ -335,6 +459,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         loading,
         isSandboxMode,
         refreshWorkspace: loadWorkspace,
+        syncClerkOrganization,
         removeOrganization,
         getProjectById,
         getOrganizationById
@@ -349,9 +474,9 @@ export const SubscriptionGate: React.FC<{
   children: React.ReactNode;
   allowFree?: boolean;
 }> = ({ children, allowFree = false }) => {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, orgId } = useAuth();
   const { session } = useSession();
-  const { hasActiveSubscription, hasSharedAccess, projects, loading, isSandboxMode } = useWorkspace();
+  const { hasActiveSubscription, hasSharedAccess, organizations, projects, loading, isSandboxMode } = useWorkspace();
   const location = useLocation();
   const [waitExpired, setWaitExpired] = useState(false);
 
@@ -364,22 +489,7 @@ export const SubscriptionGate: React.FC<{
   const ready = isLoaded || (isLocalhost() && waitExpired);
 
   if (!ready || loading) {
-    return (
-      <div
-        style={{
-          minHeight: '60vh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '0.85rem',
-          color: '#9CA3AF'
-        }}
-      >
-        <Loader2 className="animate-spin" size={32} color="#00F0FF" />
-        <span style={{ fontSize: '0.9rem' }}>Loading organization workspace...</span>
-      </div>
-    );
+    return <WorkspaceSkeleton label="Loading organization workspace..." />;
   }
 
   if (!isSignedIn && !isSandboxMode) {
@@ -390,7 +500,7 @@ export const SubscriptionGate: React.FC<{
     return <Navigate to="/choose-organization" replace />;
   }
 
-  if (!allowFree && !hasActiveSubscription && !hasSharedAccess && projects.length === 0) {
+  if (!allowFree && !hasActiveSubscription && !hasSharedAccess && !orgId && organizations.length === 0 && projects.length === 0) {
     return <Navigate to="/billing?reason=subscription_required" replace />;
   }
 

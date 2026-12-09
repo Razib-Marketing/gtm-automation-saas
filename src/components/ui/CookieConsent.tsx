@@ -1,8 +1,10 @@
 // @ts-nocheck
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldCheck, Cookie, Settings2, X, Check } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import './CookieConsent.css';
 
 const COOKIE_STORAGE_KEY = 'gtm_cookie_consent_v1';

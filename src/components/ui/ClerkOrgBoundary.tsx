@@ -1,7 +1,10 @@
+'use client';
+
 import React from 'react';
 import { OrganizationSwitcher, OrganizationProfile, useAuth, useClerk } from '@clerk/clerk-react';
 import { dark } from '@clerk/themes';
 import { Building2, AlertCircle, Plus, User } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 
 interface BoundaryState {
   hasError: boolean;
@@ -53,6 +56,9 @@ export const ClerkOrgSwitcherWidget: React.FC<{
   compact?: boolean;
   isSandboxMode?: boolean;
 }> = ({ compact = false, isSandboxMode = false }) => {
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
+
   if (isSandboxMode) {
     return (
       <div
@@ -105,11 +111,11 @@ export const ClerkOrgSwitcherWidget: React.FC<{
         afterCreateOrganizationUrl="/organization"
         afterLeaveOrganizationUrl="/organization?scope=personal"
         appearance={{
-          baseTheme: dark,
+          baseTheme: isLight ? undefined : dark,
           variables: {
-            colorPrimary: '#00F0FF',
-            colorBackground: '#0E1420',
-            colorText: '#F9FAFB',
+            colorPrimary: isLight ? '#0284C7' : '#00F0FF',
+            colorBackground: isLight ? '#FFFFFF' : '#0E1420',
+            colorText: isLight ? '#0F172A' : '#F9FAFB',
             borderRadius: '10px'
           },
           elements: {
@@ -119,9 +125,9 @@ export const ClerkOrgSwitcherWidget: React.FC<{
               justifyContent: 'space-between',
               padding: compact ? '0.48rem 0.7rem' : 'var(--btn-padding)',
               borderRadius: 'var(--btn-radius, 10px)',
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(0, 240, 255, 0.2)',
-              color: '#F3F4F6'
+              background: isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(255, 255, 255, 0.04)',
+              border: isLight ? '1px solid rgba(2, 132, 199, 0.25)' : '1px solid rgba(0, 240, 255, 0.2)',
+              color: isLight ? '#0F172A' : '#F3F4F6'
             }
           }
         }}
@@ -133,6 +139,8 @@ export const ClerkOrgSwitcherWidget: React.FC<{
 export const ClerkOrgProfileWidget: React.FC<{ isSandboxMode?: boolean }> = ({ isSandboxMode = false }) => {
   const { orgId } = useAuth();
   const { openCreateOrganization } = useClerk();
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
 
   if (isSandboxMode) {
     return (
@@ -208,7 +216,7 @@ export const ClerkOrgProfileWidget: React.FC<{ isSandboxMode?: boolean }> = ({ i
             </div>
             <button
               type="button"
-              onClick={() => openCreateOrganization({ afterCreateOrganizationUrl: '/access' })}
+              onClick={() => openCreateOrganization({ afterCreateOrganizationUrl: '/organization' })}
               className="org-btn-primary"
             >
               <Plus size={16} />
@@ -219,11 +227,11 @@ export const ClerkOrgProfileWidget: React.FC<{ isSandboxMode?: boolean }> = ({ i
           <OrganizationProfile
             routing="hash"
             appearance={{
-              baseTheme: dark,
+              baseTheme: isLight ? undefined : dark,
               variables: {
-                colorPrimary: '#00F0FF',
-                colorBackground: '#0E1420',
-                colorText: '#F9FAFB',
+                colorPrimary: isLight ? '#0284C7' : '#00F0FF',
+                colorBackground: isLight ? '#FFFFFF' : '#0E1420',
+                colorText: isLight ? '#0F172A' : '#F9FAFB',
                 borderRadius: '12px'
               }
             }}

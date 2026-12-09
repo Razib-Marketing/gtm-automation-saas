@@ -16,6 +16,7 @@
   "include": [
     "src/worker.ts",
     "functions/api/_types.ts",
+    "functions/api/_email.ts",
     "functions/api/_pdf.ts",
     "functions/api/_pdfTemplates.ts",
     "functions/api/ga4/auditPdf.ts",

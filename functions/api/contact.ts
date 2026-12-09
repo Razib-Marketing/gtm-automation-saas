@@ -1,4 +1,5 @@
 import { checkRateLimit, escapeHtml, isValidEmail } from './_security';
+import { sendBrevoEmail } from './_email';
 
 export async function onRequestPost(context: any) {
   const { request, env, waitUntil } = context;
@@ -35,8 +36,8 @@ export async function onRequestPost(context: any) {
       );
     }
 
-    const resendApiKey = env.RESEND_API_KEY;
-    if (!resendApiKey) {
+    const brevoApiKey = env.BREVO_API_KEY;
+    if (!brevoApiKey) {
       return new Response(JSON.stringify({ error: { message: 'Email service is not configured.' } }), {
         status: 500,
         headers: { 'Content-Type': 'application/json' }
@@ -177,46 +178,31 @@ export async function onRequestPost(context: any) {
     `;
 
     const cleanSubjectName = name.replace(/[\r\n]/g, ' ');
-    const resendRes = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: 'GTMObserver Contact <contact@gtmobserver.com>',
-        to: ['ovi@razibmarketing.net'],
-        reply_to: email,
-        subject: `New inquiry from ${cleanSubjectName}`,
-        html: adminHtml
-      })
+    const brevoResult = await sendBrevoEmail(env, {
+      fromEmail: 'contact@gtmobserver.com',
+      fromName: 'GTMObserver Contact',
+      to: ['ovi@razibmarketing.net'],
+      replyTo: email,
+      subject: `New inquiry from ${cleanSubjectName}`,
+      html: adminHtml
     });
 
-    const resendData: any = await resendRes.json().catch(() => ({}));
-    if (!resendRes.ok) {
+    if (!brevoResult.ok) {
       return new Response(
-        JSON.stringify({ error: { message: resendData.message || 'Failed to dispatch email via Resend' } }),
-        { status: resendRes.status, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({ error: { message: brevoResult.error || 'Failed to dispatch email via Brevo' } }),
+        { status: brevoResult.status || 500, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
     const sendAutoresponder = async () => {
-      try {
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            from: 'GTMObserver Contact <contact@gtmobserver.com>',
-            to: [email],
-            reply_to: 'contact@gtmobserver.com',
-            subject: 'We received your message – GTMObserver',
-            html: customerHtml
-          })
-        });
-      } catch (_) {}
+      await sendBrevoEmail(env, {
+        fromEmail: 'contact@gtmobserver.com',
+        fromName: 'GTMObserver Contact',
+        to: [email],
+        replyTo: 'contact@gtmobserver.com',
+        subject: 'We received your message – GTMObserver',
+        html: customerHtml
+      }).catch(() => {});
     };
 
     if (waitUntil) {
@@ -225,7 +211,7 @@ export async function onRequestPost(context: any) {
       sendAutoresponder();
     }
 
-    return new Response(JSON.stringify({ success: true, id: resendData.id }), {
+    return new Response(JSON.stringify({ success: true, id: brevoResult.messageId }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });

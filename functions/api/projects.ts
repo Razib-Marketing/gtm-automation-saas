@@ -154,116 +154,156 @@ async function permanentlyDeleteProjectCascade(db: any, project: any) {
   await db.prepare('DELETE FROM projects WHERE id = ?').bind(projectId).run();
 }
 
+async function enrichProjectsBatch(
+  db: any,
+  entries: Array<{ row: any; accessRole: AccessRole; accessSource: 'owner' | 'organization' | 'shared' }>,
+  sharedCountMap: Record<string, number>
+) {
+  if (entries.length === 0) return [];
+
+  const ownerIds = Array.from(new Set(entries.map((e) => e.row.user_id).filter(Boolean)));
+  if (ownerIds.length === 0) {
+    return entries.map((e) => ({
+      ...e.row,
+      monitorCount: 0,
+      alertCount: 0,
+      recentAlertCount: 0,
+      gtmAuditCount: 0,
+      ga4AuditCount: 0,
+      latestGtmScore: null,
+      latestGa4Score: null,
+      sharedWithCount: sharedCountMap[e.row.id] || 0,
+      accessRole: e.accessRole,
+      accessSource: e.accessSource
+    }));
+  }
+
+  const placeholders = ownerIds.map(() => '?').join(', ');
+  const [monitorsRes, alertsRes, gtmAuditsRes, ga4AuditsRes]: any[] = await Promise.all([
+    db
+      .prepare(
+        `SELECT user_id, project_id, property_id, status
+         FROM ga4_monitors WHERE user_id IN (${placeholders})`
+      )
+      .bind(...ownerIds)
+      .all()
+      .catch(() => ({ results: [] })),
+    db
+      .prepare(
+        `SELECT a.user_id, a.project_id, m.project_id AS monitor_project_id
+         FROM ga4_alerts a
+         LEFT JOIN ga4_monitors m ON a.monitor_id = m.id
+         WHERE a.user_id IN (${placeholders})`
+      )
+      .bind(...ownerIds)
+      .all()
+      .catch(() => ({ results: [] })),
+    db
+      .prepare(
+        `SELECT user_id, project_id, gtm_id, health_score, created_at
+         FROM audit_logs WHERE user_id IN (${placeholders})
+         ORDER BY created_at DESC`
+      )
+      .bind(...ownerIds)
+      .all()
+      .catch(() => ({ results: [] })),
+    db
+      .prepare(
+        `SELECT user_id, project_id, property_id, health_score, created_at
+         FROM ga4_audit_logs WHERE user_id IN (${placeholders})
+         ORDER BY created_at DESC`
+      )
+      .bind(...ownerIds)
+      .all()
+      .catch(() => ({ results: [] }))
+  ]);
+
+  const monitors = monitorsRes?.results || [];
+  const alerts = alertsRes?.results || [];
+  const gtmAudits = gtmAuditsRes?.results || [];
+  const ga4Audits = ga4AuditsRes?.results || [];
+
+  return entries.map(({ row: project, accessRole, accessSource }) => {
+    const ownerId = project.user_id;
+    const isTrashed = project.status === 'trashed';
+    const propId = project.ga4_property_id || '';
+    const gtmPublicId = project.gtm_container_public_id || '';
+
+    let monitorCount = 0;
+    for (const m of monitors) {
+      if (m.user_id !== ownerId) continue;
+      if (!isTrashed && m.status && m.status !== 'active') continue;
+      if (m.project_id === project.id || (!m.project_id && propId && m.property_id === propId)) {
+        monitorCount++;
+      }
+    }
+
+    let alertCount = 0;
+    for (const a of alerts) {
+      if (a.user_id !== ownerId) continue;
+      if (a.project_id === project.id || a.monitor_project_id === project.id) {
+        alertCount++;
+      }
+    }
+
+    let gtmAuditCount = 0;
+    let latestGtmScore: number | null = null;
+    for (const g of gtmAudits) {
+      if (g.user_id !== ownerId) continue;
+      if (g.project_id === project.id || (!g.project_id && gtmPublicId && g.gtm_id === gtmPublicId)) {
+        gtmAuditCount++;
+        if (latestGtmScore === null && typeof g.health_score === 'number') {
+          latestGtmScore = g.health_score;
+        }
+      }
+    }
+
+    let ga4AuditCount = 0;
+    let latestGa4Score: number | null = null;
+    for (const ga of ga4Audits) {
+      if (ga.user_id !== ownerId) continue;
+      if (ga.project_id === project.id || (!ga.project_id && propId && ga.property_id === propId)) {
+        ga4AuditCount++;
+        if (latestGa4Score === null && typeof ga.health_score === 'number') {
+          latestGa4Score = ga.health_score;
+        }
+      }
+    }
+
+    return {
+      ...project,
+      monitorCount,
+      alertCount,
+      recentAlertCount: alertCount,
+      gtmAuditCount,
+      ga4AuditCount,
+      latestGtmScore,
+      latestGa4Score,
+      sharedWithCount: sharedCountMap[project.id] || 0,
+      accessRole: accessRole || 'owner',
+      accessSource: accessSource || 'owner'
+    };
+  });
+}
+
 async function enrichProjectStats(
   db: any,
   project: any,
   sharedCountMap: Record<string, number>,
   meta?: { accessRole: AccessRole; accessSource: 'owner' | 'organization' | 'shared' }
 ) {
-  const ownerId = project.user_id;
-  const isTrashed = project.status === 'trashed';
-  let monitorCount = 0;
-  let alertCount = 0;
-  let gtmAuditCount = 0;
-  let ga4AuditCount = 0;
-  let latestGtmScore: number | null = null;
-  let latestGa4Score: number | null = null;
-
-  try {
-    const monSql = isTrashed
-      ? `SELECT COUNT(*) as cnt FROM ga4_monitors
-         WHERE user_id = ? AND (project_id = ? OR (project_id IS NULL AND ? != '' AND property_id = ?))`
-      : `SELECT COUNT(*) as cnt FROM ga4_monitors
-         WHERE user_id = ? AND (status IS NULL OR status = 'active')
-           AND (project_id = ? OR (project_id IS NULL AND ? != '' AND property_id = ?))`;
-    const monRow: any = await db
-      .prepare(monSql)
-      .bind(ownerId, project.id, project.ga4_property_id || '', project.ga4_property_id || '')
-      .first();
-    monitorCount = monRow?.cnt || 0;
-  } catch (_) {}
-
-  try {
-    const alertRow: any = await db
-      .prepare(
-        `SELECT COUNT(*) as cnt FROM ga4_alerts a
-         LEFT JOIN ga4_monitors m ON a.monitor_id = m.id
-         WHERE a.user_id = ? AND (a.project_id = ? OR m.project_id = ?)`
-      )
-      .bind(ownerId, project.id, project.id)
-      .first();
-    alertCount = alertRow?.cnt || 0;
-  } catch (_) {}
-
-  try {
-    const gtmLatest: any = await db
-      .prepare(
-        `SELECT health_score FROM audit_logs
-         WHERE user_id = ? AND (project_id = ? OR (project_id IS NULL AND ? != '' AND gtm_id = ?))
-         ORDER BY created_at DESC LIMIT 1`
-      )
-      .bind(
-        ownerId,
-        project.id,
-        project.gtm_container_public_id || '',
-        project.gtm_container_public_id || ''
-      )
-      .first();
-    if (gtmLatest && typeof gtmLatest.health_score === 'number') {
-      latestGtmScore = gtmLatest.health_score;
-    }
-
-    const gtmCountRow: any = await db
-      .prepare(
-        `SELECT COUNT(*) as cnt FROM audit_logs
-         WHERE user_id = ? AND (project_id = ? OR (project_id IS NULL AND ? != '' AND gtm_id = ?))`
-      )
-      .bind(
-        ownerId,
-        project.id,
-        project.gtm_container_public_id || '',
-        project.gtm_container_public_id || ''
-      )
-      .first();
-    gtmAuditCount = gtmCountRow?.cnt || 0;
-  } catch (_) {}
-
-  try {
-    const ga4Latest: any = await db
-      .prepare(
-        `SELECT health_score FROM ga4_audit_logs
-         WHERE user_id = ? AND (project_id = ? OR (project_id IS NULL AND ? != '' AND property_id = ?))
-         ORDER BY created_at DESC LIMIT 1`
-      )
-      .bind(ownerId, project.id, project.ga4_property_id || '', project.ga4_property_id || '')
-      .first();
-    if (ga4Latest && typeof ga4Latest.health_score === 'number') {
-      latestGa4Score = ga4Latest.health_score;
-    }
-
-    const ga4CountRow: any = await db
-      .prepare(
-        `SELECT COUNT(*) as cnt FROM ga4_audit_logs
-         WHERE user_id = ? AND (project_id = ? OR (project_id IS NULL AND ? != '' AND property_id = ?))`
-      )
-      .bind(ownerId, project.id, project.ga4_property_id || '', project.ga4_property_id || '')
-      .first();
-    ga4AuditCount = ga4CountRow?.cnt || 0;
-  } catch (_) {}
-
-  return {
-    ...project,
-    monitorCount,
-    alertCount,
-    recentAlertCount: alertCount,
-    gtmAuditCount,
-    ga4AuditCount,
-    latestGtmScore,
-    latestGa4Score,
-    sharedWithCount: sharedCountMap[project.id] || 0,
-    accessRole: meta?.accessRole || 'owner',
-    accessSource: meta?.accessSource || 'owner'
-  };
+  const [enriched] = await enrichProjectsBatch(
+    db,
+    [
+      {
+        row: project,
+        accessRole: meta?.accessRole || 'owner',
+        accessSource: meta?.accessSource || 'owner'
+      }
+    ],
+    sharedCountMap
+  );
+  return enriched;
 }
 
 export async function onRequest(context: any) {
@@ -319,65 +359,66 @@ export async function onRequest(context: any) {
 
       const orgFilter = url.searchParams.get('organizationId') || '';
 
-      // 1. Owned projects
-      const ownedRes = await env.DB.prepare(
-        `SELECT p.*, o.name AS organization_name
-         FROM projects p
-         LEFT JOIN organizations o ON p.organization_id = o.id
-         WHERE p.user_id = ?
-         ORDER BY p.created_at DESC`
-      )
-        .bind(userId)
-        .all();
-
-      // 2. Organization-accessible projects (owner, member, or active Clerk org)
-      const orgRes = await env.DB.prepare(
-        `SELECT p.*, o.name AS organization_name,
-                CASE
-                  WHEN o.owner_user_id = ? THEN 'admin'
-                  WHEN ? != '' AND o.clerk_org_id = ? THEN ?
-                  ELSE COALESCE(om.role, 'editor')
-                END AS resolved_org_role
-         FROM projects p
-         INNER JOIN organizations o ON p.organization_id = o.id
-         LEFT JOIN organization_members om
-           ON om.organization_id = o.id
-          AND (om.user_id = ? OR (? != '' AND LOWER(om.email) = LOWER(?)))
-         WHERE p.user_id != ?
-           AND (
-             o.owner_user_id = ?
-             OR (? != '' AND o.clerk_org_id = ?)
-             OR om.id IS NOT NULL
-           )
-         ORDER BY p.created_at DESC`
-      )
-        .bind(
-          userId,
-          auth.orgId || '',
-          auth.orgId || '',
-          auth.orgRole?.toLowerCase().includes('admin') ? 'admin' : 'editor',
-          userId,
-          userEmail,
-          userEmail,
-          userId,
-          userId,
-          auth.orgId || '',
-          auth.orgId || ''
+      // Fetch owned, org-shared, direct-shared, and share counts in parallel
+      const [ownedRes, orgRes, sharedRes, cntRows]: any[] = await Promise.all([
+        env.DB.prepare(
+          `SELECT p.*, o.name AS organization_name
+           FROM projects p
+           LEFT JOIN organizations o ON p.organization_id = o.id
+           WHERE p.user_id = ?
+           ORDER BY p.created_at DESC`
         )
-        .all();
-
-      // 3. Universal directly shared projects (project_access)
-      const sharedRes = await env.DB.prepare(
-        `SELECT p.*, o.name AS organization_name, pa.role AS shared_role
-         FROM projects p
-         INNER JOIN project_access pa ON pa.project_id = p.id
-         LEFT JOIN organizations o ON p.organization_id = o.id
-         WHERE p.user_id != ?
-           AND (pa.granted_to_user_id = ? OR (? != '' AND LOWER(pa.granted_to_email) = LOWER(?)))
-         ORDER BY p.created_at DESC`
-      )
-        .bind(userId, userId, userEmail, userEmail)
-        .all();
+          .bind(userId)
+          .all(),
+        env.DB.prepare(
+          `SELECT p.*, o.name AS organization_name,
+                  CASE
+                    WHEN o.owner_user_id = ? THEN 'admin'
+                    WHEN ? != '' AND o.clerk_org_id = ? THEN ?
+                    ELSE COALESCE(om.role, 'editor')
+                  END AS resolved_org_role
+           FROM projects p
+           INNER JOIN organizations o ON p.organization_id = o.id
+           LEFT JOIN organization_members om
+             ON om.organization_id = o.id
+            AND (om.user_id = ? OR (? != '' AND LOWER(om.email) = LOWER(?)))
+           WHERE p.user_id != ?
+             AND (
+               o.owner_user_id = ?
+               OR (? != '' AND o.clerk_org_id = ?)
+               OR om.id IS NOT NULL
+             )
+           ORDER BY p.created_at DESC`
+        )
+          .bind(
+            userId,
+            auth.orgId || '',
+            auth.orgId || '',
+            auth.orgRole?.toLowerCase().includes('admin') ? 'admin' : 'editor',
+            userId,
+            userEmail,
+            userEmail,
+            userId,
+            userId,
+            auth.orgId || '',
+            auth.orgId || ''
+          )
+          .all(),
+        env.DB.prepare(
+          `SELECT p.*, o.name AS organization_name, pa.role AS shared_role
+           FROM projects p
+           INNER JOIN project_access pa ON pa.project_id = p.id
+           LEFT JOIN organizations o ON p.organization_id = o.id
+           WHERE p.user_id != ?
+             AND (pa.granted_to_user_id = ? OR (? != '' AND LOWER(pa.granted_to_email) = LOWER(?)))
+           ORDER BY p.created_at DESC`
+        )
+          .bind(userId, userId, userEmail, userEmail)
+          .all(),
+        env.DB.prepare('SELECT project_id, COUNT(*) as cnt FROM project_access GROUP BY project_id')
+          .all()
+          .catch(() => ({ results: [] }))
+      ]);
 
       // Merge & deduplicate by highest access role
       const mergedMap = new Map<
@@ -405,16 +446,10 @@ export async function onRequest(context: any) {
         }
       }
 
-      // Build sharedWithCount map in a single query
       const sharedCountMap: Record<string, number> = {};
-      try {
-        const cntRows = await env.DB.prepare(
-          'SELECT project_id, COUNT(*) as cnt FROM project_access GROUP BY project_id'
-        ).all();
-        for (const cr of cntRows.results || []) {
-          sharedCountMap[cr.project_id] = cr.cnt || 0;
-        }
-      } catch (_) {}
+      for (const cr of cntRows.results || []) {
+        sharedCountMap[cr.project_id] = cr.cnt || 0;
+      }
 
       let entries = Array.from(mergedMap.values());
       if (orgFilter && orgFilter !== 'all') {
@@ -427,14 +462,7 @@ export async function onRequest(context: any) {
         }
       }
 
-      const enrichedList = await Promise.all(
-        entries.map((e) =>
-          enrichProjectStats(env.DB, e.row, sharedCountMap, {
-            accessRole: e.accessRole,
-            accessSource: e.accessSource
-          })
-        )
-      );
+      const enrichedList = await enrichProjectsBatch(env.DB, entries, sharedCountMap);
 
       const projects = enrichedList.filter((p) => p.status !== 'trashed');
       const trashedProjects = enrichedList

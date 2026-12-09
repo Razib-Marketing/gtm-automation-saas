@@ -10,6 +10,7 @@ import {
   normalizeAccessRole
 } from './ga4/_shared';
 import { escapeHtml } from './_security';
+import { sendBrevoEmail } from './_email';
 
 function json(data: any, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -25,22 +26,9 @@ async function sendAccessInviteEmail(
   projectNames: string[],
   role: string
 ) {
-  const resendApiKey = env.RESEND_API_KEY;
-  if (!resendApiKey) return;
+  if (!env?.BREVO_API_KEY) return;
 
   try {
-    let senderEmail = 'onboarding@resend.dev';
-    try {
-      const domRes = await fetch('https://api.resend.com/domains', {
-        headers: { Authorization: `Bearer ${resendApiKey}` }
-      });
-      if (domRes.ok) {
-        const domData: any = await domRes.json();
-        const verified = domData.data?.find((d: any) => d.status === 'verified');
-        if (verified) senderEmail = `alerts@${verified.name}`;
-      }
-    } catch (_) {}
-
     const listText =
       projectNames.length <= 3
         ? projectNames.join(', ')
@@ -69,18 +57,12 @@ async function sendAccessInviteEmail(
       </div>
     `;
 
-    await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: `GTMObserver <${senderEmail}>`,
-        to: [recipientEmail],
-        subject: `Access Granted: ${listText} on GTMObserver`,
-        html
-      })
+    await sendBrevoEmail(env, {
+      fromEmail: 'alerts@gtmobserver.com',
+      fromName: 'GTMObserver',
+      to: [recipientEmail],
+      subject: `Access Granted: ${listText} on GTMObserver`,
+      html
     });
   } catch (_) {}
 }

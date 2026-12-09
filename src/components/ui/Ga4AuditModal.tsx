@@ -1,3 +1,5 @@
+'use client';
+
 import { useRef, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -14,7 +16,6 @@ import {
   Loader2
 } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
-import html2pdf from 'html2pdf.js';
 import './AuditModal.css';
 
 interface Ga4AuditModalProps {
@@ -147,6 +148,7 @@ export const Ga4AuditModal = ({
         pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
       };
 
+      const html2pdf = (await import('html2pdf.js')).default;
       await html2pdf().set(opt).from(element).save();
     } catch (err) {
       console.error('Failed to generate PDF', err);

@@ -19,7 +19,7 @@
 - **Autonomous GA4 Observer & 22-Point GA4 Property Audit**
   - Cloudflare Scheduled Cron (`*/15 * * * *`) evaluating active monitors across 14 GA4 metrics, 6 operators, 20 starter templates, 11 comparison windows, traffic/device segmentation, and local IANA timezones with daily deduplication.
   - 22-Point GA4 Property Audit inspecting referrals/cross-domain setup, 9 integrations, data retention & attribution, URL PII/privacy leaks, and Key Events with executive A4 PDF exports (`/api/ga4/audits/:auditId/pdf`).
-  - Branded HTML + PDF alerts dispatched via Resend (`alerts@gtmobserver.com`) with separate Automated Incident and Manual Report histories.
+  - Branded HTML + PDF alerts dispatched via Brevo (`alerts@gtmobserver.com`) with separate Automated Incident and Manual Report histories.
 - **Safe Project Trash & Automatic Monitor Closure**
   - Moving a project to Trash immediately closes its attached GA4 Observer monitors so cron alerts stop firing immediately. Projects can be restored from Trash or permanently deleted with cascading cleanup.
 
@@ -50,7 +50,7 @@
   - `CLERK_ISSUER`, `CLERK_JWKS_URL`
   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
   - `POLAR_ACCESS_TOKEN`, `POLAR_ORGANIZATION_ID`, `POLAR_PRODUCT_PRO_ID`, `POLAR_PRODUCT_CUSTOM_ID`, `POLAR_WEBHOOK_SECRET`
-  - `RESEND_API_KEY`, `CRON_SECRET`
+  - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `CRON_SECRET`
 
 ## Scripts
 

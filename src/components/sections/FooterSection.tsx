@@ -1,6 +1,8 @@
+'use client';
+
 import { useState } from 'react';
 import { Mail, ArrowRight, Check } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import { pushDataLayer } from '../../utils/analytics';
 import './FooterSection.css';
 

@@ -12,6 +12,7 @@ import {
   AccessRole
 } from './ga4/_shared';
 import { escapeHtml, isValidEmail } from './_security';
+import { sendBrevoEmail } from './_email';
 
 async function sendOrgMemberInviteEmail(
   env: any,
@@ -21,21 +22,8 @@ async function sendOrgMemberInviteEmail(
   orgId: string,
   role: string
 ) {
-  const resendApiKey = env.RESEND_API_KEY;
-  if (!resendApiKey) return;
+  if (!env?.BREVO_API_KEY) return;
   try {
-    let senderEmail = 'onboarding@resend.dev';
-    try {
-      const domRes = await fetch('https://api.resend.com/domains', {
-        headers: { Authorization: `Bearer ${resendApiKey}` }
-      });
-      if (domRes.ok) {
-        const domData: any = await domRes.json();
-        const verified = domData.data?.find((d: any) => d.status === 'verified');
-        if (verified) senderEmail = `alerts@${verified.name}`;
-      }
-    } catch (_) {}
-
     const safeOrg = escapeHtml(orgName);
     const safeInviter = escapeHtml(inviterEmail || 'An administrator');
     const safeRecipient = escapeHtml(recipientEmail);
@@ -56,18 +44,12 @@ async function sendOrgMemberInviteEmail(
       </div>
     `;
 
-    await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: `GTMObserver <${senderEmail}>`,
-        to: [recipientEmail],
-        subject: `Organization Access Granted: ${orgName} on GTMObserver`,
-        html
-      })
+    await sendBrevoEmail(env, {
+      fromEmail: 'alerts@gtmobserver.com',
+      fromName: 'GTMObserver',
+      to: [recipientEmail],
+      subject: `Organization Access Granted: ${orgName} on GTMObserver`,
+      html
     });
   } catch (_) {}
 }
@@ -142,34 +124,63 @@ export async function onRequest(context: any) {
               .bind(memId, newOrgId, auth.userId, userEmail, role, auth.userId)
               .run();
           }
-        } else if (clerkOrgNameParam && existingMirror.name !== clerkOrgNameParam) {
-          await env.DB.prepare('UPDATE organizations SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-            .bind(clerkOrgNameParam, existingMirror.id)
-            .run();
+        } else {
+          if (clerkOrgNameParam && existingMirror.name !== clerkOrgNameParam) {
+            await env.DB.prepare('UPDATE organizations SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+              .bind(clerkOrgNameParam, existingMirror.id)
+              .run();
+          }
+
+          if (userEmail) {
+            const existingMem: any = await env.DB.prepare(
+              `SELECT id, role FROM organization_members
+               WHERE organization_id = ? AND (user_id = ? OR LOWER(email) = LOWER(?))
+               LIMIT 1`
+            )
+              .bind(existingMirror.id, auth.userId, userEmail)
+              .first();
+
+            if (!existingMem) {
+              const memId = 'om_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+              const clerkRole: AccessRole = auth.orgRole?.toLowerCase().includes('admin') ? 'admin' : 'editor';
+              await env.DB.prepare(
+                `INSERT OR IGNORE INTO organization_members (id, organization_id, user_id, email, role, invited_by, status)
+                 VALUES (?, ?, ?, ?, ?, ?, 'active')`
+              )
+                .bind(memId, existingMirror.id, auth.userId, userEmail, clerkRole, auth.userId)
+                .run();
+            } else {
+              await env.DB.prepare(
+                `UPDATE organization_members
+                 SET user_id = ?, status = 'active'
+                 WHERE id = ? AND (user_id IS NULL OR user_id != ? OR status != 'active')`
+              )
+                .bind(auth.userId, existingMem.id, auth.userId)
+                .run();
+            }
+          }
         }
       }
 
-      const ownedOrgs = await env.DB.prepare(
-        'SELECT * FROM organizations WHERE owner_user_id = ? ORDER BY created_at DESC'
-      )
-        .bind(auth.userId)
-        .all();
-
-      const memberOrgs = await env.DB.prepare(
-        `SELECT o.*, om.role AS member_role
-         FROM organizations o
-         INNER JOIN organization_members om ON om.organization_id = o.id
-         WHERE om.user_id = ? OR (? != '' AND LOWER(om.email) = LOWER(?))
-         ORDER BY o.created_at DESC`
-      )
-        .bind(auth.userId, userEmail, userEmail)
-        .all();
-
-      const clerkOrgs = auth.orgId
-        ? await env.DB.prepare('SELECT * FROM organizations WHERE clerk_org_id = ?')
-            .bind(auth.orgId)
-            .all()
-        : { results: [] };
+      const [ownedOrgs, memberOrgs, clerkOrgs] = await Promise.all([
+        env.DB.prepare('SELECT * FROM organizations WHERE owner_user_id = ? ORDER BY created_at DESC')
+          .bind(auth.userId)
+          .all(),
+        env.DB.prepare(
+          `SELECT o.*, om.role AS member_role
+           FROM organizations o
+           INNER JOIN organization_members om ON om.organization_id = o.id
+           WHERE om.user_id = ? OR (? != '' AND LOWER(om.email) = LOWER(?))
+           ORDER BY o.created_at DESC`
+        )
+          .bind(auth.userId, userEmail, userEmail)
+          .all(),
+        auth.orgId
+          ? env.DB.prepare('SELECT * FROM organizations WHERE clerk_org_id = ?')
+              .bind(auth.orgId)
+              .all()
+          : Promise.resolve({ results: [] })
+      ]);
 
       const orgMap = new Map<string, { org: any; role: AccessRole }>();
 
@@ -191,34 +202,61 @@ export async function onRequest(context: any) {
         }
       }
 
-      const organizations = await Promise.all(
-        Array.from(orgMap.values()).map(async ({ org, role }) => {
-          const [projCounts, memRows]: any[] = await Promise.all([
-            env.DB.prepare(
-              `SELECT
-                 SUM(CASE WHEN status IS NULL OR status = 'active' THEN 1 ELSE 0 END) AS active_cnt,
-                 SUM(CASE WHEN status = 'trashed' THEN 1 ELSE 0 END) AS trashed_cnt
-               FROM projects WHERE organization_id = ?`
-            )
-              .bind(org.id)
-              .first(),
-            env.DB.prepare(
-              'SELECT id, organization_id, user_id, email, role, status, created_at FROM organization_members WHERE organization_id = ? ORDER BY created_at ASC'
-            )
-              .bind(org.id)
-              .all()
-          ]);
+      const orgEntries = Array.from(orgMap.values());
+      const orgIds = orgEntries.map(({ org }) => org.id);
+      const countByOrg = new Map<string, { active: number; trashed: number }>();
+      const membersByOrg = new Map<string, any[]>();
 
-          return {
-            ...org,
-            role,
-            projectCount: projCounts?.active_cnt || 0,
-            trashedCount: projCounts?.trashed_cnt || 0,
-            memberCount: (memRows?.results || []).length,
-            members: memRows?.results || []
-          };
-        })
-      );
+      if (orgIds.length > 0) {
+        const placeholders = orgIds.map(() => '?').join(', ');
+        const [projCountRes, memAllRes]: any[] = await Promise.all([
+          env.DB.prepare(
+            `SELECT organization_id,
+                    SUM(CASE WHEN status IS NULL OR status = 'active' THEN 1 ELSE 0 END) AS active_cnt,
+                    SUM(CASE WHEN status = 'trashed' THEN 1 ELSE 0 END) AS trashed_cnt
+             FROM projects
+             WHERE organization_id IN (${placeholders})
+             GROUP BY organization_id`
+          )
+            .bind(...orgIds)
+            .all()
+            .catch(() => ({ results: [] })),
+          env.DB.prepare(
+            `SELECT id, organization_id, user_id, email, role, status, created_at
+             FROM organization_members
+             WHERE organization_id IN (${placeholders})
+             ORDER BY created_at ASC`
+          )
+            .bind(...orgIds)
+            .all()
+            .catch(() => ({ results: [] }))
+        ]);
+
+        for (const r of projCountRes?.results || []) {
+          countByOrg.set(r.organization_id, {
+            active: Number(r.active_cnt || 0),
+            trashed: Number(r.trashed_cnt || 0)
+          });
+        }
+        for (const m of memAllRes?.results || []) {
+          const list = membersByOrg.get(m.organization_id) || [];
+          list.push(m);
+          membersByOrg.set(m.organization_id, list);
+        }
+      }
+
+      const organizations = orgEntries.map(({ org, role }) => {
+        const counts = countByOrg.get(org.id) || { active: 0, trashed: 0 };
+        const members = membersByOrg.get(org.id) || [];
+        return {
+          ...org,
+          role,
+          projectCount: counts.active,
+          trashedCount: counts.trashed,
+          memberCount: members.length,
+          members
+        };
+      });
 
       return json({ organizations }, 200);
     }
@@ -355,7 +393,36 @@ export async function onRequest(context: any) {
           .bind(memId, orgId, userRow?.id || null, rawEmail, safeRole, auth.userId, userRow?.id ? 'active' : 'invited')
           .run();
 
-        if (rawEmail !== userEmail) {
+        const skipCustomEmail = Boolean(body.skipCustomEmail);
+        let clerkInvitationSent = false;
+
+        if (!skipCustomEmail && access.organization.clerk_org_id && env?.CLERK_SECRET_KEY) {
+          try {
+            const clerkRole = safeRole === 'admin' ? 'org:admin' : 'org:member';
+            const clerkInvRes = await fetch(
+              `https://api.clerk.com/v1/organizations/${encodeURIComponent(access.organization.clerk_org_id)}/invitations`,
+              {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${env.CLERK_SECRET_KEY}`,
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json'
+                },
+                body: JSON.stringify({
+                  email_address: rawEmail,
+                  inviter_user_id: auth.userId,
+                  role: clerkRole,
+                  redirect_url: 'https://app.gtmobserver.com/sign-up'
+                })
+              }
+            );
+            if (clerkInvRes.ok) {
+              clerkInvitationSent = true;
+            }
+          } catch (_) {}
+        }
+
+        if (!skipCustomEmail && !clerkInvitationSent && rawEmail !== userEmail && !access.organization.clerk_org_id) {
           await sendOrgMemberInviteEmail(
             env,
             rawEmail,
@@ -372,7 +439,7 @@ export async function onRequest(context: any) {
           .bind(orgId)
           .all();
 
-        return json({ success: true, members: memRows.results || [] }, 200);
+        return json({ success: true, clerkInvitationSent, members: memRows.results || [] }, 200);
       }
 
       if (action === 'update_member') {

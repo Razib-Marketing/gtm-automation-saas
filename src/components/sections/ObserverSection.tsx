@@ -1,10 +1,12 @@
+'use client';
+
 import React from 'react';
 import { motion } from 'framer-motion';
 import { 
   Activity, Bell, Zap, Send, CheckCircle2, 
   ArrowRight, Filter 
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import { useAuth } from '@clerk/clerk-react';
 import { pushDataLayer } from '../../utils/analytics';
 import './ObserverSection.css';
@@ -118,7 +120,7 @@ export const ObserverSection: React.FC = () => {
               </div>
               <div className="window-title">
                 <Activity size={14} color="#00F0FF" />
-                <span>Observer Monitor — River Inn of Harbor Town (Active 24/7)</span>
+                <span>Observer Monitor — Grand Horizon Hotel (Demo) (Active 24/7)</span>
               </div>
               <div className="window-status-tag">
                 <span className="status-ping" /> Active Monitoring
@@ -137,7 +139,7 @@ export const ObserverSection: React.FC = () => {
                 </div>
                 <div className="meta-item">
                   <span className="meta-label">Alert Recipients:</span>
-                  <span className="meta-val">ovi@razibmarketing.net, dev@agency.com</span>
+                  <span className="meta-val">analytics@demo-hotel.com, dev@agency.com</span>
                 </div>
               </div>
 

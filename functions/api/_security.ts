@@ -9,7 +9,6 @@ export const UNLIMITED_ADMIN_EMAILS = [
   'ovi.cse23@gmail.com',
   'ovi@razibmarketing.net',
   'ovi@razibmarekting.net',
-  'support@cogwheelmarketing.com',
   'razib@razibmarketing.com',
   'mohammed@cogwheelmarketing.com'
 ] as const;

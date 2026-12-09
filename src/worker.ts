@@ -1,10 +1,14 @@
 
 import { Hono } from 'hono';
+// @ts-ignore generated at build time by @opennextjs/cloudflare
+import openNextHandler, { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from '../.open-next/worker.js';
+export { DOQueueHandler, DOShardedTagCache, BucketCachePurge };
 import type { WorkerBindings } from '../functions/api/_types.ts';
 import { handleGa4AuditPdf } from '../functions/api/ga4/auditPdf.ts';
 import { handleGtmAuditPdf } from '../functions/api/gtm/auditPdf.ts';
 
 import * as route_0 from '../functions/api/auth/google/callback.ts';
+import * as route_google_disconnect from '../functions/api/auth/google/disconnect.ts';
 import * as route_1 from '../functions/api/auth/google/login.ts';
 import * as route_2 from '../functions/api/auth/status.ts';
 import * as route_4 from '../functions/api/contact.ts';
@@ -45,6 +49,7 @@ import * as route_access from '../functions/api/access.ts';
 
 const routes = {
   '/api/auth/google/callback': route_0,
+  '/api/auth/google/disconnect': route_google_disconnect,
   '/api/auth/google/login': route_1,
   '/api/auth/status': route_2,
   '/api/contact': route_4,
@@ -146,7 +151,8 @@ app.use('*', async (c, next) => {
     }
   }
 
-  c.res = new Response(c.res.body, {
+  const nullBodyStatus = c.res.status === 101 || c.res.status === 204 || c.res.status === 205 || c.res.status === 304;
+  c.res = new Response(nullBodyStatus ? null : c.res.body, {
     status: c.res.status,
     statusText: c.res.statusText,
     headers
@@ -182,38 +188,7 @@ app.get('/api/ga4/audits/:auditId/pdf', handleGa4AuditPdf);
 app.get('/api/gtm/audits/:auditId/pdf', handleGtmAuditPdf);
 
 
-const ROUTE_SEO: Record<string, { title: string; description: string }> = {
-  '/': {
-    title: 'GTMObserver — Automated GTM Deployment & 24/7 GA4 Anomaly Detection',
-    description: 'Deploy validated Google Tag Manager tracking architectures in seconds and monitor GA4 telemetry 24/7 at the Cloudflare edge. Detect tracking crashes, conversion drops, and anomaly alerts before clients notice.'
-  },
-  // '/pricing': {
-  //   title: 'Pricing & Plans — GTMObserver Tag Governance & GA4 Telemetry',
-  //   description: 'Simple, transparent pricing for automated GTM container deployment and 24/7 GA4 anomaly monitoring. Free tier, Pro, and Enterprise options available.'
-  // },
-  '/docs': {
-    title: 'Documentation & Integration Guides — GTMObserver',
-    description: 'Complete guides for connecting Google Tag Manager, GA4 Measurement Protocol, Cloudflare edge listeners, and automated recipe deployments.'
-  },
-  '/api-reference': {
-    title: 'API Reference — GTMObserver Edge Architecture',
-    description: 'REST API specifications for GTM container generation, telemetry monitoring webhooks, and automated tag audit logs.'
-  },
-  '/community': {
-    title: 'Community & Support — GTMObserver Analytics Engineers',
-    description: 'Join analytics engineers, GTM specialists, and conversion rate optimizers mastering edge-native tracking pipelines.'
-  },
-  '/privacy-policy': {
-    title: 'Privacy Policy — GTMObserver',
-    description: 'GTMObserver privacy policy, data protection disclosures, GDPR/CCPA compliance, and edge telemetry handling principles.'
-  },
-  '/terms-of-service': {
-    title: 'Terms of Service — GTMObserver',
-    description: 'Terms of service, acceptable use policies, and SLA commitments for GTMObserver edge-native analytics platform.'
-  }
-};
-
-app.get('*', async (c) => {
+app.all('*', async (c) => {
   if (c.req.path.startsWith('/api/')) {
     return c.json({ error: 'API route not found' }, 404);
   }
@@ -233,7 +208,7 @@ app.get('*', async (c) => {
   }
 
   // 3. Remove trailing slashes on subpages to avoid duplicate alternate URLs (e.g. /pricing/ -> /pricing)
-  if (url.pathname.length > 1 && url.pathname.endsWith('/')) {
+  if (url.pathname.length > 1 && url.pathname.endsWith('/') && !url.pathname.startsWith('/_next/')) {
     url.pathname = url.pathname.slice(0, -1);
     return c.redirect(url.toString(), 301);
   }
@@ -242,96 +217,26 @@ app.get('*', async (c) => {
   const appRoutes = ['/organization', '/organizations', '/access', '/billing', '/onboarding', '/dashboard', '/observer', '/projects', '/analytics', '/settings', '/support'];
   const isAppRoute = appRoutes.some(r => url.pathname === r || url.pathname.startsWith(r + '/'));
 
-  if (host === 'gtmobserver.com') {
-    if (isAppRoute) {
-      url.hostname = 'app.gtmobserver.com';
-      return c.redirect(url.toString(), 302);
-    }
+  if (host === 'gtmobserver.com' && isAppRoute) {
+    url.hostname = 'app.gtmobserver.com';
+    return c.redirect(url.toString(), 302);
   }
 
-  // 5. Try fetching direct static asset (e.g. /robots.txt, /sitemap.xml, /llms.txt, images, js, css, etc.)
-  if (url.pathname !== '/' && url.pathname.includes('.')) {
-    const assetRes = await c.env.ASSETS.fetch(c.req.raw);
-    if (assetRes.status !== 404) {
-      return assetRes;
-    }
-  }
+  // 5. Delegate frontend SSR & static asset requests to the OpenNext Cloudflare handler
+  const response = await openNextHandler.fetch(c.req.raw, c.env, c.executionCtx);
 
-  // 6. Serve index.html with Dynamic Canonical and SEO Meta Tags using Cloudflare HTMLRewriter
-  const isAppSubdomain = host === 'app.gtmobserver.com';
-  const cleanPath = url.pathname === '' ? '/' : url.pathname;
-  const canonicalUrl = isAppSubdomain 
-    ? `https://app.gtmobserver.com${cleanPath}`
-    : `https://gtmobserver.com${cleanPath === '/' ? '/' : cleanPath}`;
-
-  const seoData = (!isAppSubdomain && ROUTE_SEO[cleanPath]) ? ROUTE_SEO[cleanPath] : null;
-
-  const rawIndexReq = new Request(new URL('/', url.origin).toString(), c.req.raw);
-  const rawHtmlRes = await c.env.ASSETS.fetch(rawIndexReq);
-
-  const rewriter = new HTMLRewriter()
-    .on('link[rel="canonical"]', {
-      element(e) {
-        e.setAttribute('href', canonicalUrl);
-      }
-    })
-    .on('meta[property="og:url"]', {
-      element(e) {
-        e.setAttribute('content', canonicalUrl);
-      }
-    })
-    .on('meta[name="twitter:url"]', {
-      element(e) {
-        e.setAttribute('content', canonicalUrl);
-      }
+  if ((host === 'app.gtmobserver.com' || isAppRoute) && !url.pathname.startsWith('/_next/')) {
+    const resHeaders = new Headers(response.headers);
+    resHeaders.set('X-Robots-Tag', 'noindex, nofollow');
+    const nullBody = response.status === 101 || response.status === 204 || response.status === 205 || response.status === 304;
+    return new Response(nullBody ? null : response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: resHeaders,
     });
-
-  if (isAppSubdomain || isAppRoute) {
-    rewriter.on('meta[name="robots"]', {
-      element(e) {
-        e.setAttribute('content', 'noindex, nofollow');
-      }
-    });
-  } else if (seoData) {
-    rewriter
-      .on('title', {
-        element(e) {
-          e.setInnerContent(seoData.title);
-        }
-      })
-      .on('meta[name="title"]', {
-        element(e) {
-          e.setAttribute('content', seoData.title);
-        }
-      })
-      .on('meta[property="og:title"]', {
-        element(e) {
-          e.setAttribute('content', seoData.title);
-        }
-      })
-      .on('meta[name="twitter:title"]', {
-        element(e) {
-          e.setAttribute('content', seoData.title);
-        }
-      })
-      .on('meta[name="description"]', {
-        element(e) {
-          e.setAttribute('content', seoData.description);
-        }
-      })
-      .on('meta[property="og:description"]', {
-        element(e) {
-          e.setAttribute('content', seoData.description);
-        }
-      })
-      .on('meta[name="twitter:description"]', {
-        element(e) {
-          e.setAttribute('content', seoData.description);
-        }
-      });
   }
 
-  return rewriter.transform(rawHtmlRes);
+  return response;
 });
 
 export default {

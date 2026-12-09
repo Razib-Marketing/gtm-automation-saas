@@ -1,0 +1,79 @@
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  flex-shrink: 0;
+}
+
+.theme-toggle.full-width {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0.28rem 0.52rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9CA3AF;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  white-space: nowrap;
+}
+
+.theme-toggle.full-width .theme-toggle-btn {
+  flex: 1;
+  padding: 0.38rem 0.45rem;
+}
+
+.theme-toggle.compact .theme-toggle-btn {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0.25rem 0.4rem;
+}
+
+.theme-toggle-btn:hover {
+  color: #F3F4F6;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.theme-toggle-btn.active {
+  background: rgba(0, 240, 255, 0.14);
+  border-color: rgba(0, 240, 255, 0.35);
+  color: #00F0FF;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.16);
+}
+
+html[data-theme="light"] .theme-toggle {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .theme-toggle-btn {
+  color: #475569;
+}
+
+html[data-theme="light"] .theme-toggle-btn:hover {
+  color: #0F172A;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .theme-toggle-btn.active {
+  background: #FFFFFF;
+  border-color: #8FD3DC;
+  color: #006E7A;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}

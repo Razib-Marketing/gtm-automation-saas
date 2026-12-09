@@ -1,6 +1,7 @@
 import { escapeHtml, timingSafeEqualStr } from '../_security';
-import { ensureUsersSchema } from '../ga4/_shared';
+import { ensureUsersSchema, prepareSafeUserEmail } from '../ga4/_shared';
 import { resolveTierFromProduct, resolveWorkspaceLimit } from './_shared';
+import { sendBrevoEmail } from '../_email';
 
 async function sendPurchaseSuccessEmail(env: any, email: string, name: string, tier: string, limit: number) {
   const planName = tier === 'custom' ? 'Custom Scale Plan' : 'Pro Organization Plan';
@@ -55,37 +56,21 @@ async function sendPurchaseSuccessEmail(env: any, email: string, name: string, t
     </html>
   `;
 
-  const resendApiKey = env.RESEND_API_KEY;
-  if (resendApiKey) {
+  if (env?.BREVO_API_KEY) {
     try {
-      let senderEmail = 'onboarding@resend.dev';
-      try {
-        const domRes = await fetch('https://api.resend.com/domains', {
-          headers: { Authorization: `Bearer ${resendApiKey}` }
-        });
-        if (domRes.ok) {
-          const domData: any = await domRes.json();
-          const verified = domData.data?.find((d: any) => d.status === 'verified');
-          if (verified) senderEmail = `billing@${verified.name}`;
-        }
-      } catch (_) {}
-
-      await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          from: `GTMObserver <${senderEmail}>`,
-          to: [email],
-          subject: `Payment Confirmed: Welcome to GTMObserver ${planName}!`,
-          html: htmlContent
-        })
+      const result = await sendBrevoEmail(env, {
+        fromEmail: 'billing@gtmobserver.com',
+        fromName: 'GTMObserver',
+        to: [email],
+        subject: `Payment Confirmed: Welcome to GTMObserver ${planName}!`,
+        html: htmlContent
       });
+      if (!result.ok) {
+        console.error('Failed to send Polar success email via Brevo:', result.error);
+      }
       return;
     } catch (err) {
-      console.error('Failed to send Polar success email via Resend:', err);
+      console.error('Failed to send Polar success email via Brevo:', err);
     }
   }
 }
@@ -219,17 +204,19 @@ export async function onRequestPost(context: any) {
       const subscriptionId = data.subscription_id || (eventType.startsWith('subscription.') ? data.id : null);
 
       if (clerkUserId) {
+        const safeEmail = await prepareSafeUserEmail(env.DB, clerkUserId, email, true);
         await env.DB.prepare(`
           INSERT INTO users (id, email, subscription_tier, workspace_limit, stripe_subscription_id, polar_subscription_id, polar_customer_id)
           VALUES (?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET 
+            email = CASE WHEN users.email IS NULL OR users.email = 'unknown@example.com' OR users.email LIKE '%@placeholder.local' THEN excluded.email ELSE users.email END,
             subscription_tier = excluded.subscription_tier,
             workspace_limit = excluded.workspace_limit,
             polar_subscription_id = COALESCE(excluded.polar_subscription_id, users.polar_subscription_id),
             polar_customer_id = COALESCE(excluded.polar_customer_id, users.polar_customer_id),
             stripe_subscription_id = COALESCE(excluded.stripe_subscription_id, users.stripe_subscription_id),
             updated_at = CURRENT_TIMESTAMP
-        `).bind(clerkUserId, email, tier, workspaceLimit, subscriptionId, subscriptionId, customerId).run();
+        `).bind(clerkUserId, safeEmail, tier, workspaceLimit, subscriptionId, subscriptionId, customerId).run();
 
         if (email && email !== 'unknown@example.com') {
           context.waitUntil(sendPurchaseSuccessEmail(env, email, name, tier, workspaceLimit));

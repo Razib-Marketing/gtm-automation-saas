@@ -1,4 +1,5 @@
 import { verifyOAuthState } from '../../_security';
+import { prepareSafeUserEmail } from '../../ga4/_shared';
 
 function parseCookie(cookieHeader: string | null, name: string): string | null {
   if (!cookieHeader) return null;
@@ -82,15 +83,17 @@ export async function onRequest(context: any) {
 
     await env.DB.prepare('DELETE FROM gtm_connections WHERE user_id = ?').bind(clerkUserId).run();
 
+    const safeGoogleEmail = await prepareSafeUserEmail(env.DB, clerkUserId, profileData.email, false);
+
     // Preserve existing user subscription_tier; never delete other user rows by email!
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO users (id, email, name, subscription_tier)
         VALUES (?, ?, ?, 'free')
         ON CONFLICT(id) DO UPDATE SET
-          email = CASE WHEN users.email IS NULL OR users.email = 'unknown@example.com' THEN excluded.email ELSE users.email END,
+          email = CASE WHEN users.email IS NULL OR users.email = 'unknown@example.com' OR users.email LIKE '%@placeholder.local' THEN excluded.email ELSE users.email END,
           name = COALESCE(excluded.name, users.name)
-      `).bind(clerkUserId, profileData.email || 'unknown@example.com', profileData.name || ''),
+      `).bind(clerkUserId, safeGoogleEmail, profileData.name || ''),
 
       env.DB.prepare(`
         INSERT INTO gtm_connections (id, user_id, account_id, container_id, encrypted_refresh_token, token_expires_at)

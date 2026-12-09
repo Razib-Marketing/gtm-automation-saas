@@ -1,3 +1,5 @@
+'use client';
+
 import { motion } from 'framer-motion';
 import { Command, Hexagon, Triangle, CircleDashed, Infinity as InfinityIcon } from 'lucide-react';
 import './ClientsSection.css';

@@ -1,4 +1,6 @@
 // @ts-nocheck
+'use client';
+
 import React from 'react';
 import { motion } from 'framer-motion';
 import { 
@@ -15,7 +17,7 @@ import {
   TrendingUp, 
   Users 
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../lib/router';
 import { useAuth } from '@clerk/clerk-react';
 import './AboutPlatformSection.css';
 
@@ -61,7 +63,7 @@ export const AboutPlatformSection: React.FC = () => {
         "Per-account and per-monitor custom schedules (HH:MM, IANA timezone, Daily/Weekly/Monthly) via 15-min edge cron",
         "20 categorized rule templates (incl. Hospitality & Hotels), 14 metrics, 6 operators, and device/channel filters",
         "11 comparison periods: Yesterday, rolling & calendar WoW, MoM, 28d cycles, and YoY",
-        "Instant multi-recipient Resend email alerts + Dual History for Automated vs Manual checks"
+        "Instant multi-recipient Brevo email alerts + Dual History for Automated vs Manual checks"
       ],
       result: "Protects your ad spend & conversion signals before clients notice tracking drops."
     }

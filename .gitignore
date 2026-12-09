@@ -10,6 +10,10 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.next
+.open-next
+next-env.d.ts
+cloudflare-env.d.ts
 *.local
 
 # Editor directories and files
@@ -25,3 +29,4 @@ dist-ssr
 dist_worker
 .dev.vars
 .wrangler
+tsconfig.tsbuildinfo

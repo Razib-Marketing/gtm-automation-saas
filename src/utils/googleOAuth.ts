@@ -24,3 +24,26 @@ export async function startGoogleOAuth(
 
   window.location.href = data.authUrl;
 }
+
+export async function disconnectGoogleOAuth(
+  getToken: () => Promise<string | null>
+): Promise<void> {
+  const token = await getToken();
+  if (!token) {
+    throw new Error('Authentication session expired. Please refresh and sign in again.');
+  }
+
+  const res = await fetch('/api/auth/google/disconnect', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    credentials: 'same-origin'
+  });
+
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || 'Failed to disconnect Google account');
+  }
+}

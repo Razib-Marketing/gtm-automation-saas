@@ -16,6 +16,7 @@ import {
 import { renderPdfFromHtml, responseToBase64, sanitizeFilename } from '../_pdf';
 import { buildGa4AlertReportPdfHtml } from '../_pdfTemplates';
 import { escapeHtml, isValidGa4PropertyId, timingSafeEqualStr } from '../_security';
+import { sendBrevoEmail } from '../_email';
 
 const MAX_BROWSER_CONCURRENCY = 3;
 
@@ -432,10 +433,10 @@ export async function onRequestGet(context: any) {
           const recipients = alertEmails.length > 0 ? alertEmails : [monitor.alert_email.trim()];
 
           let emailSent = false;
-          const resendApiKey = env.RESEND_API_KEY;
+          const brevoApiKey = env.BREVO_API_KEY;
           let pdfAttachments: Array<{ filename: string; content: string }> | undefined;
 
-          if (resendApiKey && attachPdf && env.BROWSER) {
+          if (brevoApiKey && attachPdf && env.BROWSER) {
             try {
               pdfAttachments = await limitBrowser(async () => {
                 const pdfHtml = buildGa4AlertReportPdfHtml({
@@ -465,60 +466,30 @@ export async function onRequestGet(context: any) {
             }
           }
 
-          // 1. Try Resend
-          if (resendApiKey) {
+          // 1. Try Brevo
+          if (brevoApiKey) {
             try {
-              let cronSenderEmail = 'onboarding@resend.dev';
-              try {
-                const domRes = await fetch('https://api.resend.com/domains', {
-                  headers: { 'Authorization': `Bearer ${resendApiKey}` }
-                });
-                if (domRes.ok) {
-                  const domData: any = await domRes.json();
-                  const verified = domData.data?.find((d: any) => d.status === 'verified');
-                  if (verified) {
-                    cronSenderEmail = `alerts@${verified.name}`;
-                  }
-                }
-              } catch (_) {}
-
-              const cronSenderFrom = `GTMObserver <${cronSenderEmail}>`;
-
-              const resendRes = await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                  'Authorization': `Bearer ${resendApiKey}`,
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  from: cronSenderFrom,
-                  to: recipients,
-                  subject: subject,
-                  html: htmlBody,
-                  ...(pdfAttachments ? { attachments: pdfAttachments } : {})
-                })
+              const brevoRes = await sendBrevoEmail(env, {
+                fromEmail: 'alerts@gtmobserver.com',
+                fromName: 'GTMObserver',
+                to: recipients,
+                subject,
+                html: htmlBody,
+                ...(pdfAttachments ? { attachments: pdfAttachments } : {})
               });
-              if (resendRes.ok) {
+              if (brevoRes.ok) {
                 emailSent = true;
               } else if (recipients.length > 1) {
                 for (const r of recipients) {
-                  try {
-                    const sRes = await fetch('https://api.resend.com/emails', {
-                      method: 'POST',
-                      headers: {
-                        'Authorization': `Bearer ${resendApiKey}`,
-                        'Content-Type': 'application/json'
-                      },
-                      body: JSON.stringify({
-                        from: cronSenderFrom,
-                        to: [r],
-                        subject: subject,
-                        html: htmlBody,
-                        ...(pdfAttachments ? { attachments: pdfAttachments } : {})
-                      })
-                    });
-                    if (sRes.ok) emailSent = true;
-                  } catch (_) {}
+                  const sRes = await sendBrevoEmail(env, {
+                    fromEmail: 'alerts@gtmobserver.com',
+                    fromName: 'GTMObserver',
+                    to: [r],
+                    subject,
+                    html: htmlBody,
+                    ...(pdfAttachments ? { attachments: pdfAttachments } : {})
+                  });
+                  if (sRes.ok) emailSent = true;
                 }
               }
             } catch (_) {}

@@ -1,8 +1,9 @@
+'use client';
+
 import { useMemo, useRef, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, Tag, Zap, AlertTriangle, Info, CheckCircle2, FileDown, Box, Loader2 } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
-import html2pdf from 'html2pdf.js';
 import './AuditModal.css';
 
 interface AuditModalProps {
@@ -237,6 +238,7 @@ export const AuditModal = ({
         pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
       };
 
+      const html2pdf = (await import('html2pdf.js')).default;
       await html2pdf().set(opt).from(element).save();
     } catch (err) {
       console.error('Failed to generate PDF', err);

@@ -4,6 +4,8 @@ import {
   ensureProjectsSchema,
   verifyClerkAuth,
   claimPendingAccess,
+  isPlaceholderEmail,
+  prepareSafeUserEmail,
   isValidTimeHHMM,
   isValidTimezone,
   sanitizeTimezone
@@ -48,8 +50,14 @@ export async function onRequestGet(context: any) {
     }
 
     if (!dbResult) {
-      const initialEmail = verifiedEmail || safeQueryEmail || 'unknown@example.com';
-      const initialIsAdmin = isUnlimitedAdminEmail(verifiedEmail || initialEmail);
+      const candidateEmail = verifiedEmail || safeQueryEmail;
+      const initialEmail = await prepareSafeUserEmail(
+        env.DB,
+        clerkUserId,
+        candidateEmail,
+        Boolean(verifiedEmail)
+      );
+      const initialIsAdmin = isUnlimitedAdminEmail(verifiedEmail || (!isPlaceholderEmail(initialEmail) ? initialEmail : ''));
       const initialTier = initialIsAdmin ? 'custom' : 'free';
       const initialLimit = initialIsAdmin ? UNLIMITED_WORKSPACE_LIMIT : 0;
 
@@ -72,21 +80,29 @@ export async function onRequestGet(context: any) {
       };
     } else if (
       (verifiedEmail || safeQueryEmail) &&
-      (!dbResult.email || dbResult.email === 'unknown@example.com')
+      isPlaceholderEmail(dbResult.email)
     ) {
-      // Populate email only if user row currently lacks one and email is not claimed by an admin
+      // Populate email only if user row currently lacks a real one and verified/safe email is available
       const candidateEmail = verifiedEmail || (isUnlimitedAdminEmail(safeQueryEmail) ? '' : safeQueryEmail);
       if (candidateEmail) {
         try {
-          await env.DB.prepare('UPDATE users SET email = ? WHERE id = ?')
-            .bind(candidateEmail, clerkUserId)
-            .run();
-          dbResult.email = candidateEmail;
+          const safeEmailToStore = await prepareSafeUserEmail(
+            env.DB,
+            clerkUserId,
+            candidateEmail,
+            Boolean(verifiedEmail)
+          );
+          if (!isPlaceholderEmail(safeEmailToStore)) {
+            await env.DB.prepare('UPDATE users SET email = ? WHERE id = ?')
+              .bind(safeEmailToStore, clerkUserId)
+              .run();
+            dbResult.email = safeEmailToStore;
+          }
         } catch (_) {}
       }
     }
 
-    const trustedEmail = (verifiedEmail || dbResult.email || '').toLowerCase().trim();
+    const trustedEmail = (verifiedEmail || (!isPlaceholderEmail(dbResult.email) ? dbResult.email : '') || '').toLowerCase().trim();
     const isAdmin = isUnlimitedAdminEmail(trustedEmail);
 
     if (isAdmin) {
@@ -102,54 +118,47 @@ export async function onRequestGet(context: any) {
       } catch (_) {}
     }
 
-    let auditCount = 0;
-    try {
-      const auditRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM audit_logs WHERE user_id = ?')
+    const [, auditRow, projRow, sharedGrant, orgMem, orgOwned, clerkOrgRow]: any[] = await Promise.all([
+      claimPendingAccess(env.DB, clerkUserId, trustedEmail),
+      env.DB.prepare('SELECT COUNT(*) as cnt FROM audit_logs WHERE user_id = ?')
         .bind(clerkUserId)
-        .first();
-      auditCount = auditRow ? auditRow.cnt || 0 : 0;
-    } catch (_) {}
-
-    let projectCount = 0;
-    try {
-      const projRow: any = await env.DB.prepare(
-        "SELECT COUNT(*) as cnt FROM projects WHERE user_id = ? AND (status IS NULL OR status = 'active')"
-      )
+        .first()
+        .catch(() => null),
+      env.DB.prepare("SELECT COUNT(*) as cnt FROM projects WHERE user_id = ? AND (status IS NULL OR status = 'active')")
         .bind(clerkUserId)
-        .first();
-      projectCount = projRow ? projRow.cnt || 0 : 0;
-    } catch (_) {}
-
-    await claimPendingAccess(env.DB, clerkUserId, trustedEmail);
-
-    let hasSharedAccess = false;
-    try {
-      const sharedGrant: any = await env.DB.prepare(
+        .first()
+        .catch(() => null),
+      env.DB.prepare(
         `SELECT 1 FROM project_access
          WHERE granted_to_user_id = ? OR (? != '' AND LOWER(granted_to_email) = LOWER(?))
          LIMIT 1`
       )
         .bind(clerkUserId, trustedEmail, trustedEmail)
-        .first();
-      const orgMem: any = await env.DB.prepare(
+        .first()
+        .catch(() => null),
+      env.DB.prepare(
         `SELECT 1 FROM organization_members
          WHERE user_id = ? OR (? != '' AND LOWER(email) = LOWER(?))
          LIMIT 1`
       )
         .bind(clerkUserId, trustedEmail, trustedEmail)
-        .first();
-      const orgOwned: any = await env.DB.prepare(
-        'SELECT 1 FROM organizations WHERE owner_user_id = ? LIMIT 1'
-      )
+        .first()
+        .catch(() => null),
+      env.DB.prepare('SELECT 1 FROM organizations WHERE owner_user_id = ? LIMIT 1')
         .bind(clerkUserId)
-        .first();
-      const clerkOrgRow: any = auth.orgId
-        ? await env.DB.prepare('SELECT 1 FROM organizations WHERE clerk_org_id = ? LIMIT 1')
+        .first()
+        .catch(() => null),
+      auth.orgId
+        ? env.DB.prepare('SELECT 1 FROM organizations WHERE clerk_org_id = ? LIMIT 1')
             .bind(auth.orgId)
             .first()
-        : null;
-      hasSharedAccess = Boolean(sharedGrant || orgMem || orgOwned || clerkOrgRow);
-    } catch (_) {}
+            .catch(() => null)
+        : Promise.resolve(null)
+    ]);
+
+    const auditCount = auditRow ? auditRow.cnt || 0 : 0;
+    const projectCount = projRow ? projRow.cnt || 0 : 0;
+    const hasSharedAccess = Boolean(sharedGrant || orgMem || orgOwned || clerkOrgRow || auth.orgId);
 
     const activeTier = (dbResult.subscription_tier || 'free').toLowerCase();
     const fallbackLimit = activeTier === 'custom' ? 25 : activeTier === 'pro' ? 10 : 0;
@@ -225,12 +234,13 @@ export async function onRequestPost(context: any) {
     await ensureMonitorsSchema(env.DB);
 
     const existing = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(userId).first();
-    const safeEmail =
+    const rawBodyEmail =
       auth?.email ||
       (typeof body.email === 'string' && isValidEmail(body.email) ? body.email.trim().toLowerCase() : '');
 
-    if (!existing && safeEmail) {
-      const postIsAdmin = isUnlimitedAdminEmail(auth?.email || safeEmail);
+    if (!existing) {
+      const safeEmail = await prepareSafeUserEmail(env.DB, userId, rawBodyEmail, Boolean(auth?.email));
+      const postIsAdmin = isUnlimitedAdminEmail(auth?.email || (!isPlaceholderEmail(safeEmail) ? safeEmail : ''));
       await env.DB.prepare(
         'INSERT INTO users (id, email, subscription_tier, workspace_limit, schedule_time, schedule_timezone) VALUES (?, ?, ?, ?, ?, ?)'
       )

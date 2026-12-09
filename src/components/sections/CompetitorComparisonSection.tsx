@@ -1,4 +1,6 @@
 // @ts-nocheck
+'use client';
+
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Check, X, Sparkles, Shield, AlertTriangle } from 'lucide-react';

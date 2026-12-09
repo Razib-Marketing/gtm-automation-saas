@@ -1,5 +1,7 @@
+'use client';
+
 import React, { useState, useEffect, useRef } from 'react';
-import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Link, useLocation } from '../../lib/router';
 import { UserButton, useClerk, useUser } from '@clerk/clerk-react';
 import {
   LayoutDashboard,
@@ -26,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ClerkOrgSwitcherWidget } from '../ui/ClerkOrgBoundary';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { getWebsiteTypeMeta } from '../../types/project';
 import './Sidebar.css';
 
@@ -33,7 +36,6 @@ export const Sidebar: React.FC = () => {
   const { user } = useUser();
   const { signOut, openCreateOrganization } = useClerk();
   const location = useLocation();
-  const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   const {
     userTier,
@@ -77,6 +79,9 @@ export const Sidebar: React.FC = () => {
   const scopedOrgActiveCount = activeScopedOrgId
     ? projects.filter((p) => p.organization_id === activeScopedOrgId).length
     : 0;
+  const showAllOrgsBackLink =
+    organizations.length > 1 || personalCount > 0 || sharedCount > 0 || hasActiveSubscription;
+  const canCreateInScopedOrg = activeScopedOrg?.role !== 'viewer';
 
   const currentSearch = new URLSearchParams(location.search);
   const currentOrgScopeParam = currentSearch.get('scope');
@@ -164,7 +169,8 @@ export const Sidebar: React.FC = () => {
           </div>
         </div>
 
-        <div className="mobile-app-topbar-right">
+        <div className="mobile-app-topbar-right" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+          <ThemeToggle compact />
           {isProjectMode ? (
             <Link
               to={activeProject?.organization_id ? `/organizations/${encodeURIComponent(activeProject.organization_id)}` : '/organization'}
@@ -175,14 +181,16 @@ export const Sidebar: React.FC = () => {
               <span>Org</span>
             </Link>
           ) : isOrgScopedMode ? (
-            <Link
-              to={`/onboarding?orgId=${encodeURIComponent(activeScopedOrgId || '')}`}
-              className="mobile-topbar-quick-btn accent"
-              title="New Project in Organization"
-            >
-              <PlusCircle size={16} aria-hidden="true" />
-              <span>Add</span>
-            </Link>
+            canCreateInScopedOrg ? (
+              <Link
+                to={`/onboarding?orgId=${encodeURIComponent(activeScopedOrgId || '')}`}
+                className="mobile-topbar-quick-btn accent"
+                title="New Project in Organization"
+              >
+                <PlusCircle size={16} aria-hidden="true" />
+                <span>Add</span>
+              </Link>
+            ) : null
           ) : (
             <Link to="/onboarding" className="mobile-topbar-quick-btn accent" title="New Project">
               <PlusCircle size={16} aria-hidden="true" />
@@ -281,13 +289,15 @@ export const Sidebar: React.FC = () => {
           ) : isOrgScopedMode ? (
             <div className="sidebar-project-context">
               <ClerkOrgSwitcherWidget compact isSandboxMode={isSandboxMode} />
-              <Link to="/organization" onClick={closeDrawer} className="sidebar-back-org">
-                <ArrowLeft size={14} aria-hidden="true" />
-                <span>All Organizations</span>
-              </Link>
+              {showAllOrgsBackLink && (
+                <Link to="/organization?scope=all" onClick={closeDrawer} className="sidebar-back-org">
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  <span>All Organizations</span>
+                </Link>
+              )}
               <div className="sidebar-active-project-card">
                 <div className="sidebar-active-project-top">
-                  <span className="sidebar-scope-label">CLIENT ORGANIZATION</span>
+                  <span className="sidebar-scope-label">ORGANIZATION</span>
                   <span
                     className="sidebar-type-dot"
                     style={{
@@ -300,31 +310,9 @@ export const Sidebar: React.FC = () => {
                   </span>
                 </div>
 
-                {organizations.length > 0 ? (
-                  <select
-                    aria-label="Switch active organization"
-                    value={activeScopedOrgId || ''}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '__all__') navigate('/organization');
-                      else if (val === '__new__') openCreateOrganization({ afterCreateOrganizationUrl: '/organization' });
-                      else if (val) navigate(`/organizations/${encodeURIComponent(val)}`);
-                    }}
-                    className="sidebar-org-select"
-                  >
-                    {organizations.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name} ({o.projectCount ?? projects.filter((p) => p.organization_id === o.id).length})
-                      </option>
-                    ))}
-                    <option value="__all__">View All Organizations</option>
-                    <option value="__new__">+ New Organization</option>
-                  </select>
-                ) : (
-                  <div className="sidebar-active-project-name">
-                    {activeScopedOrg?.name || 'Organization Workspace'}
-                  </div>
-                )}
+                <div className="sidebar-active-project-name" title={activeScopedOrg?.name || 'Organization Workspace'}>
+                  {activeScopedOrg?.name || 'Organization Workspace'}
+                </div>
 
                 <div className="sidebar-active-project-bindings">
                   <span>{activeScopedOrg?.memberCount ?? activeScopedOrg?.members?.length ?? 1} member(s)</span>
@@ -416,14 +404,16 @@ export const Sidebar: React.FC = () => {
               <ShieldCheck size={19} aria-hidden="true" />
               <span>Organizational Access</span>
             </NavLink>
-            <NavLink
-              to={`/onboarding?orgId=${encodeURIComponent(activeScopedOrgId || '')}`}
-              onClick={closeDrawer}
-              className="sidebar-nav-link"
-            >
-              <PlusCircle size={19} aria-hidden="true" />
-              <span>Add Website to Org</span>
-            </NavLink>
+            {canCreateInScopedOrg && (
+              <NavLink
+                to={`/onboarding?orgId=${encodeURIComponent(activeScopedOrgId || '')}`}
+                onClick={closeDrawer}
+                className="sidebar-nav-link"
+              >
+                <PlusCircle size={19} aria-hidden="true" />
+                <span>Add Website to Org</span>
+              </NavLink>
+            )}
             <Link
               to={`/organizations/${encodeURIComponent(activeScopedOrgId || '')}?tab=trash`}
               onClick={closeDrawer}
@@ -442,10 +432,12 @@ export const Sidebar: React.FC = () => {
             <div className="sidebar-org-dropdown">
               <div className="sidebar-org-dropdown-header">
                 <NavLink
-                  to="/organization"
+                  to="/organization?scope=all"
                   onClick={closeDrawer}
                   className={({ isActive }) =>
-                    `sidebar-nav-link sidebar-org-main-link ${isActive && !currentOrgScopeParam ? 'active' : ''}`
+                    `sidebar-nav-link sidebar-org-main-link ${
+                      isActive && (!currentOrgScopeParam || currentOrgScopeParam === 'all') ? 'active' : ''
+                    }`
                   }
                 >
                   <FolderKanban size={19} aria-hidden="true" />
@@ -465,10 +457,12 @@ export const Sidebar: React.FC = () => {
               {orgMenuOpen && (
                 <div className="sidebar-org-submenu">
                   <Link
-                    to="/organization"
+                    to="/organization?scope=all"
                     onClick={closeDrawer}
                     className={`sidebar-org-subitem ${
-                      location.pathname === '/organization' && !currentOrgScopeParam ? 'active' : ''
+                      location.pathname === '/organization' && (!currentOrgScopeParam || currentOrgScopeParam === 'all')
+                        ? 'active'
+                        : ''
                     }`}
                   >
                     <Layers size={14} />
@@ -564,12 +558,14 @@ export const Sidebar: React.FC = () => {
             </NavLink>
             <NavLink to="/settings" onClick={closeDrawer} className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}>
               <Settings size={19} aria-hidden="true" />
-              <span>Org Settings</span>
+              <span>Account &amp; Settings</span>
             </NavLink>
           </nav>
         )}
 
         <div className="sidebar-footer">
+          <ThemeToggle fullWidth showLabels />
+
           <NavLink
             to="/support"
             onClick={closeDrawer}

@@ -17,6 +17,7 @@ import {
   MonitorConditionInput
 } from './_shared';
 import { escapeHtml, isValidGa4PropertyId } from '../_security';
+import { sendBrevoEmail, resolveBrevoSender } from '../_email';
 import { renderPdfFromHtml, responseToBase64, sanitizeFilename } from '../_pdf';
 import { buildGa4AlertReportPdfHtml } from '../_pdfTemplates';
 
@@ -434,14 +435,14 @@ export async function onRequest(context: any) {
     let emailStatus = 'Not sent';
     let emailError: string | null = null;
     let successfulRecipients: string[] = [];
-    let failedRecipients: Array<{ email: string; reason: string }> = [];
-    let sandboxRestricted = false;
+    const failedRecipients: Array<{ email: string; reason: string }> = [];
+    const sandboxRestricted = false;
     let verifiedDomainName: string | null = null;
     let emailDelivered = false;
-    const resendApiKey = env.RESEND_API_KEY;
+    const brevoApiKey = env.BREVO_API_KEY;
     let pdfAttachments: Array<{ filename: string; content: string }> | undefined;
 
-    if (resendApiKey && includePdf !== false && env.BROWSER) {
+    if (brevoApiKey && includePdf !== false && env.BROWSER) {
       try {
         const pdfHtml = buildGa4AlertReportPdfHtml({
           propertyName: cleanName,
@@ -474,104 +475,64 @@ export async function onRequest(context: any) {
       : [];
     const recipients = alertEmails.length > 0 ? alertEmails : [monitor.alert_email.trim()];
 
-    // 1. Try Resend
-    if (resendApiKey) {
+    // 1. Try Brevo
+    if (brevoApiKey) {
       try {
-        let senderEmail = 'onboarding@resend.dev';
-        try {
-          const domRes = await fetch('https://api.resend.com/domains', {
-            headers: { 'Authorization': `Bearer ${resendApiKey}` }
-          });
-          if (domRes.ok) {
-            const domData: any = await domRes.json();
-            const verified = domData.data?.find((d: any) => d.status === 'verified');
-            if (verified) {
-              verifiedDomainName = verified.name;
-              senderEmail = `alerts@${verified.name}`;
-            }
-          }
-        } catch (_) {}
+        const sender = resolveBrevoSender(env, {
+          fromEmail: 'alerts@gtmobserver.com',
+          fromName: 'GTMObserver'
+        });
+        verifiedDomainName = sender.email.split('@')[1] || null;
 
-        const senderFrom = `GTMObserver <${senderEmail}>`;
-
-        const resendRes = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            from: senderFrom,
-            to: recipients,
-            subject: subject,
-            html: htmlBody,
-            ...(pdfAttachments ? { attachments: pdfAttachments } : {})
-          })
+        const brevoRes = await sendBrevoEmail(env, {
+          fromEmail: sender.email,
+          fromName: sender.name,
+          to: recipients,
+          subject,
+          html: htmlBody,
+          ...(pdfAttachments ? { attachments: pdfAttachments } : {})
         });
 
-        const resendData: any = await resendRes.json().catch(() => ({}));
-        if (resendRes.ok) {
-          emailStatus = `Sent via Resend (${recipients.length} recipient${recipients.length > 1 ? 's' : ''})`;
+        if (brevoRes.ok) {
+          emailStatus = `Sent via Brevo (${recipients.length} recipient${recipients.length > 1 ? 's' : ''})`;
           successfulRecipients = [...recipients];
           emailError = null;
           emailDelivered = true;
-        } else {
+        } else if (recipients.length > 1) {
           for (const r of recipients) {
-            try {
-              const singleRes = await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                  'Authorization': `Bearer ${resendApiKey}`,
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  from: senderFrom,
-                  to: [r],
-                  subject: subject,
-                  html: htmlBody,
-                  ...(pdfAttachments ? { attachments: pdfAttachments } : {})
-                })
-              });
-              const singleData: any = await singleRes.json().catch(() => ({}));
-              if (singleRes.ok) {
-                successfulRecipients.push(r);
-              } else {
-                const reason = singleData.message || singleData.error || singleRes.statusText;
-                if (singleRes.status === 403 && typeof reason === 'string' && reason.includes('can only send testing emails to your own email address')) {
-                  sandboxRestricted = true;
-                }
-                failedRecipients.push({ email: r, reason });
-              }
-            } catch (err: any) {
-              failedRecipients.push({ email: r, reason: err.message });
+            const singleRes = await sendBrevoEmail(env, {
+              fromEmail: sender.email,
+              fromName: sender.name,
+              to: [r],
+              subject,
+              html: htmlBody,
+              ...(pdfAttachments ? { attachments: pdfAttachments } : {})
+            });
+            if (singleRes.ok) {
+              successfulRecipients.push(r);
+            } else {
+              failedRecipients.push({ email: r, reason: singleRes.error || 'Delivery failed' });
             }
           }
 
           if (successfulRecipients.length > 0) {
             emailDelivered = true;
-            emailStatus = `Delivered to ${successfulRecipients.length}/${recipients.length} recipient(s) via Resend`;
+            emailStatus = `Delivered to ${successfulRecipients.length}/${recipients.length} recipient(s) via Brevo`;
             if (failedRecipients.length > 0) {
-              if (sandboxRestricted) {
-                emailError = `Test Mode Restriction: Only ${successfulRecipients.join(', ')} received the email. External recipients will be activated when a custom production domain is connected.`;
-              } else {
-                emailError = `Some recipients failed: ${failedRecipients.map(f => `${f.email} (${f.reason})`).join(', ')}`;
-              }
+              emailError = `Some recipients failed: ${failedRecipients.map(f => `${f.email} (${f.reason})`).join(', ')}`;
             }
           } else {
-            let msg = resendData.message || resendData.error || resendRes.statusText;
-            if (resendRes.status === 403 && typeof msg === 'string' && msg.includes('can only send testing emails to your own email address')) {
-              sandboxRestricted = true;
-              msg = 'Testing Mode Notice: onboarding@resend.dev delivers to your account email. Connecting a custom production domain will activate external recipients.';
-            }
-            emailError = `Resend (${resendRes.status}): ${msg}`;
+            emailError = `Brevo (${brevoRes.status}): ${brevoRes.error || 'Delivery failed'}`;
           }
+        } else {
+          emailError = `Brevo (${brevoRes.status}): ${brevoRes.error || 'Delivery failed'}`;
         }
       } catch (err: any) {
-        emailError = `Resend error: ${err.message}`;
+        emailError = `Brevo error: ${err.message}`;
       }
     }
 
-    // 2. Cloudflare Native Email binding if Resend didn't send
+    // 2. Cloudflare Native Email binding if Brevo didn't send
     if (!emailDelivered && env.EMAIL && typeof env.EMAIL.send === 'function') {
       try {
         for (const recipient of recipients) {

@@ -23,7 +23,7 @@ function getModulePayloads(moduleId, measurementId, config: any = {}, globalFbPi
   } else {
     // LEGACY MODULES (Converted to template format)
     let triggerPayload;
-    let eventName = 'custom_event';
+    let eventName: string;
     let isAdvancedForm = false;
     let advancedListenerPayload = null;
     let customEventName = '';
@@ -240,7 +240,7 @@ function getModulePayloads(moduleId, measurementId, config: any = {}, globalFbPi
     }
 
     // FB & Ads Tags injection
-    let activeTriggerId = isAdvancedForm ? 'dummy_custom_event_1' : (triggerPayload ? triggerPayload.triggerId : null);
+    const activeTriggerId = isAdvancedForm ? 'dummy_custom_event_1' : (triggerPayload ? triggerPayload.triggerId : null);
     if (activeTriggerId) {
       if (config.enableFb && globalFbPixelId) {
         let fbEvent = 'Contact';
@@ -450,8 +450,8 @@ export async function onRequest(context) {
     }
 
     if (fbPixelId || googleAdsId) {
-      let baseTags = [];
-      let baseTriggers = [];
+      const baseTags = [];
+      const baseTriggers = [];
       
       baseTriggers.push(sanitizeGtmObject({
         name: 'All Pages',

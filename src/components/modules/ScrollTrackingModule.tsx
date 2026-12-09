@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ScrollText, Code2, Check, AlertCircle } from 'lucide-react';

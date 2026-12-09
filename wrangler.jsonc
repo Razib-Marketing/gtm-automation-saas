@@ -2,13 +2,26 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "gtm-automation-saas",
   "main": "src/worker.ts",
-  "compatibility_date": "2026-11-24",
+  "compatibility_date": "2026-12-02",
+  "compatibility_flags": ["nodejs_compat"],
   "browser": {
     "binding": "BROWSER"
   },
   "assets": {
-    "directory": "./dist",
+    "directory": ".open-next/assets",
     "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "gtm-automation-saas"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
   },
   "routes": [
     { "pattern": "gtmobserver.com", "custom_domain": true },
@@ -16,12 +29,12 @@
     { "pattern": "app.gtmobserver.com", "custom_domain": true },
     { "pattern": "dashboard.gtmobserver.com", "custom_domain": true }
   ],
-  "account_id": "e6935eeaed0033bef01efe59dd5b9337",
+  "account_id": "b51512b0299181dcc819a34105e790f0",
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "gtm_automation_d1",
-      "database_id": "3e29a56f-8e68-4aa5-99c6-1b9a5677e2cd"
+      "database_id": "3db5a3c4-296f-4766-9428-ed2ad383c08c"
     }
   ],
   "triggers": {

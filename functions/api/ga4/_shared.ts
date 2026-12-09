@@ -30,189 +30,182 @@ export interface EvaluatedCondition {
   operatorLabel: string;
 }
 
+const isolateSchemaDone = new Set<string>();
+const isolateSchemaInFlight = new Map<string, Promise<void>>();
+
+function runSchemaOnce(key: string, fn: () => Promise<void>): Promise<void> {
+  if (isolateSchemaDone.has(key)) return Promise.resolve();
+  const existing = isolateSchemaInFlight.get(key);
+  if (existing) return existing;
+  const p = fn()
+    .then(() => {
+      isolateSchemaDone.add(key);
+    })
+    .finally(() => {
+      isolateSchemaInFlight.delete(key);
+    });
+  isolateSchemaInFlight.set(key, p);
+  return p;
+}
+
 export async function ensureUsersSchema(db: any) {
-  const userCols = [
-    "ALTER TABLE users ADD COLUMN schedule_time TEXT DEFAULT '08:00'",
-    "ALTER TABLE users ADD COLUMN schedule_timezone TEXT DEFAULT 'UTC'",
-    "ALTER TABLE users ADD COLUMN workspace_limit INTEGER DEFAULT 0",
-    "ALTER TABLE users ADD COLUMN polar_subscription_id TEXT",
-    "ALTER TABLE users ADD COLUMN polar_customer_id TEXT",
-    "ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT",
-    "ALTER TABLE users ADD COLUMN stripe_customer_id TEXT",
-    "ALTER TABLE users ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
-  ];
-  for (const sql of userCols) {
-    try {
-      await db.prepare(sql).run();
-    } catch (_) {}
-  }
+  return runSchemaOnce('users', async () => {
+    const userCols = [
+      "ALTER TABLE users ADD COLUMN schedule_time TEXT DEFAULT '08:00'",
+      "ALTER TABLE users ADD COLUMN schedule_timezone TEXT DEFAULT 'UTC'",
+      "ALTER TABLE users ADD COLUMN workspace_limit INTEGER DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN polar_subscription_id TEXT",
+      "ALTER TABLE users ADD COLUMN polar_customer_id TEXT",
+      "ALTER TABLE users ADD COLUMN stripe_subscription_id TEXT",
+      "ALTER TABLE users ADD COLUMN stripe_customer_id TEXT",
+      "ALTER TABLE users ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
+    ];
+    await Promise.all(userCols.map((sql) => db.prepare(sql).run().catch(() => {})));
+  });
 }
 
 export async function ensureMonitorsSchema(db: any) {
-  try {
-    await db.prepare("ALTER TABLE ga4_monitors ADD COLUMN schedule_time TEXT DEFAULT '08:00'").run();
-  } catch (_) {}
-  try {
-    await db.prepare("ALTER TABLE ga4_monitors ADD COLUMN schedule_timezone TEXT DEFAULT 'UTC'").run();
-  } catch (_) {}
-  try {
-    await db.prepare("ALTER TABLE ga4_monitors ADD COLUMN schedule_frequency TEXT DEFAULT 'daily'").run();
-  } catch (_) {}
-  try {
-    await db.prepare("ALTER TABLE ga4_monitors ADD COLUMN last_run_local_date TEXT").run();
-  } catch (_) {}
-  try {
-    await db.prepare("ALTER TABLE ga4_monitors ADD COLUMN website_type TEXT DEFAULT 'general'").run();
-  } catch (_) {}
+  return runSchemaOnce('monitors', async () => {
+    const cols = [
+      "ALTER TABLE ga4_monitors ADD COLUMN schedule_time TEXT DEFAULT '08:00'",
+      "ALTER TABLE ga4_monitors ADD COLUMN schedule_timezone TEXT DEFAULT 'UTC'",
+      "ALTER TABLE ga4_monitors ADD COLUMN schedule_frequency TEXT DEFAULT 'daily'",
+      "ALTER TABLE ga4_monitors ADD COLUMN last_run_local_date TEXT",
+      "ALTER TABLE ga4_monitors ADD COLUMN website_type TEXT DEFAULT 'general'"
+    ];
+    await Promise.all(cols.map((sql) => db.prepare(sql).run().catch(() => {})));
+  });
 }
 
 export async function ensureAlertsSchema(db: any) {
-  try {
-    await db.prepare("ALTER TABLE ga4_alerts ADD COLUMN alert_type TEXT DEFAULT 'automated'").run();
-  } catch (_) {}
-  try {
-    await db.prepare("ALTER TABLE ga4_alerts ADD COLUMN status TEXT DEFAULT 'anomaly'").run();
-  } catch (_) {}
-  try {
-    await db.prepare("ALTER TABLE ga4_alerts ADD COLUMN recipients TEXT").run();
-  } catch (_) {}
-  try {
-    await db.prepare('ALTER TABLE ga4_alerts ADD COLUMN project_id TEXT').run();
-  } catch (_) {}
+  return runSchemaOnce('alerts', async () => {
+    const cols = [
+      "ALTER TABLE ga4_alerts ADD COLUMN alert_type TEXT DEFAULT 'automated'",
+      "ALTER TABLE ga4_alerts ADD COLUMN status TEXT DEFAULT 'anomaly'",
+      "ALTER TABLE ga4_alerts ADD COLUMN recipients TEXT",
+      'ALTER TABLE ga4_alerts ADD COLUMN project_id TEXT'
+    ];
+    await Promise.all(cols.map((sql) => db.prepare(sql).run().catch(() => {})));
+  });
 }
 
 export async function ensureOrganizationsSchema(db: any) {
-  try {
-    await db.prepare(`
-      CREATE TABLE IF NOT EXISTS organizations (
-        id TEXT PRIMARY KEY,
-        clerk_org_id TEXT,
-        name TEXT NOT NULL,
-        slug TEXT,
-        description TEXT,
-        owner_user_id TEXT NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `).run();
-  } catch (_) {}
+  return runSchemaOnce('organizations', async () => {
+    await Promise.all([
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS organizations (
+          id TEXT PRIMARY KEY,
+          clerk_org_id TEXT,
+          name TEXT NOT NULL,
+          slug TEXT,
+          description TEXT,
+          owner_user_id TEXT NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `).run().catch(() => {}),
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS organization_members (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL,
+          user_id TEXT,
+          email TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'member',
+          invited_by TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(organization_id, email)
+        )
+      `).run().catch(() => {}),
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS project_access (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL,
+          granted_to_user_id TEXT,
+          granted_to_email TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'editor',
+          granted_by_user_id TEXT NOT NULL,
+          granted_by_email TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(project_id, granted_to_email)
+        )
+      `).run().catch(() => {})
+    ]);
 
-  try {
-    await db.prepare(`
-      CREATE TABLE IF NOT EXISTS organization_members (
-        id TEXT PRIMARY KEY,
-        organization_id TEXT NOT NULL,
-        user_id TEXT,
-        email TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'member',
-        invited_by TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'active',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE(organization_id, email)
-      )
-    `).run();
-  } catch (_) {}
-
-  try {
-    await db.prepare(`
-      CREATE TABLE IF NOT EXISTS project_access (
-        id TEXT PRIMARY KEY,
-        project_id TEXT NOT NULL,
-        granted_to_user_id TEXT,
-        granted_to_email TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'editor',
-        granted_by_user_id TEXT NOT NULL,
-        granted_by_email TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE(project_id, granted_to_email)
-      )
-    `).run();
-  } catch (_) {}
-
-  const orgMigrations = [
-    'ALTER TABLE projects ADD COLUMN deleted_at TIMESTAMP',
-    'ALTER TABLE projects ADD COLUMN organization_id TEXT',
-    'CREATE INDEX IF NOT EXISTS idx_projects_org ON projects(organization_id)',
-    'CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status)',
-    'CREATE INDEX IF NOT EXISTS idx_proj_access_pid ON project_access(project_id)',
-    'CREATE INDEX IF NOT EXISTS idx_proj_access_email ON project_access(granted_to_email)',
-    'CREATE INDEX IF NOT EXISTS idx_proj_access_uid ON project_access(granted_to_user_id)',
-    'CREATE INDEX IF NOT EXISTS idx_org_members_oid ON organization_members(organization_id)',
-    'CREATE INDEX IF NOT EXISTS idx_org_members_email ON organization_members(email)',
-    'CREATE INDEX IF NOT EXISTS idx_org_clerk_id ON organizations(clerk_org_id)'
-  ];
-
-  for (const sql of orgMigrations) {
-    try {
-      await db.prepare(sql).run();
-    } catch (_) {}
-  }
+    const orgMigrations = [
+      'ALTER TABLE projects ADD COLUMN deleted_at TIMESTAMP',
+      'ALTER TABLE projects ADD COLUMN organization_id TEXT',
+      'CREATE INDEX IF NOT EXISTS idx_projects_org ON projects(organization_id)',
+      'CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status)',
+      'CREATE INDEX IF NOT EXISTS idx_proj_access_pid ON project_access(project_id)',
+      'CREATE INDEX IF NOT EXISTS idx_proj_access_email ON project_access(granted_to_email)',
+      'CREATE INDEX IF NOT EXISTS idx_proj_access_uid ON project_access(granted_to_user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_org_members_oid ON organization_members(organization_id)',
+      'CREATE INDEX IF NOT EXISTS idx_org_members_email ON organization_members(email)',
+      'CREATE INDEX IF NOT EXISTS idx_org_clerk_id ON organizations(clerk_org_id)'
+    ];
+    await Promise.all(orgMigrations.map((sql) => db.prepare(sql).run().catch(() => {})));
+  });
 }
 
 export async function ensureProjectsSchema(db: any) {
-  try {
-    await db.prepare(`
-      CREATE TABLE IF NOT EXISTS projects (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        name TEXT NOT NULL,
-        website_url TEXT,
-        website_type TEXT DEFAULT 'general',
-        gtm_account_id TEXT,
-        gtm_account_name TEXT,
-        gtm_container_id TEXT,
-        gtm_container_name TEXT,
-        gtm_container_public_id TEXT,
-        gtm_workspace_id TEXT,
-        gtm_workspace_name TEXT,
-        ga4_property_id TEXT,
-        ga4_property_name TEXT,
-        measurement_id TEXT,
-        status TEXT DEFAULT 'active',
-        deleted_at TIMESTAMP,
-        organization_id TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `).run();
-  } catch (_) {}
+  return runSchemaOnce('projects', async () => {
+    await Promise.all([
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS projects (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          website_url TEXT,
+          website_type TEXT DEFAULT 'general',
+          gtm_account_id TEXT,
+          gtm_account_name TEXT,
+          gtm_container_id TEXT,
+          gtm_container_name TEXT,
+          gtm_container_public_id TEXT,
+          gtm_workspace_id TEXT,
+          gtm_workspace_name TEXT,
+          ga4_property_id TEXT,
+          ga4_property_name TEXT,
+          measurement_id TEXT,
+          status TEXT DEFAULT 'active',
+          deleted_at TIMESTAMP,
+          organization_id TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `).run().catch(() => {}),
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS ga4_audit_logs (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          project_id TEXT,
+          property_id TEXT NOT NULL,
+          property_name TEXT,
+          health_score INTEGER NOT NULL,
+          critical_count INTEGER DEFAULT 0,
+          warning_count INTEGER DEFAULT 0,
+          passed_count INTEGER DEFAULT 0,
+          raw_data TEXT NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `).run().catch(() => {})
+    ]);
 
-  try {
-    await db.prepare(`
-      CREATE TABLE IF NOT EXISTS ga4_audit_logs (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        project_id TEXT,
-        property_id TEXT NOT NULL,
-        property_name TEXT,
-        health_score INTEGER NOT NULL,
-        critical_count INTEGER DEFAULT 0,
-        warning_count INTEGER DEFAULT 0,
-        passed_count INTEGER DEFAULT 0,
-        raw_data TEXT NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `).run();
-  } catch (_) {}
+    const migrations = [
+      'ALTER TABLE ga4_monitors ADD COLUMN project_id TEXT',
+      'ALTER TABLE ga4_alerts ADD COLUMN project_id TEXT',
+      'ALTER TABLE audit_logs ADD COLUMN project_id TEXT',
+      'ALTER TABLE ga4_audit_logs ADD COLUMN project_id TEXT',
+      "ALTER TABLE projects ADD COLUMN website_type TEXT DEFAULT 'general'",
+      'ALTER TABLE projects ADD COLUMN gtm_container_name TEXT',
+      'ALTER TABLE projects ADD COLUMN measurement_id TEXT'
+    ];
+    await Promise.all(migrations.map((sql) => db.prepare(sql).run().catch(() => {})));
 
-  const migrations = [
-    'ALTER TABLE ga4_monitors ADD COLUMN project_id TEXT',
-    'ALTER TABLE ga4_alerts ADD COLUMN project_id TEXT',
-    'ALTER TABLE audit_logs ADD COLUMN project_id TEXT',
-    'ALTER TABLE ga4_audit_logs ADD COLUMN project_id TEXT',
-    "ALTER TABLE projects ADD COLUMN website_type TEXT DEFAULT 'general'",
-    'ALTER TABLE projects ADD COLUMN gtm_container_name TEXT',
-    'ALTER TABLE projects ADD COLUMN measurement_id TEXT'
-  ];
-
-  for (const sql of migrations) {
-    try {
-      await db.prepare(sql).run();
-    } catch (_) {}
-  }
-
-  await ensureOrganizationsSchema(db);
+    await ensureOrganizationsSchema(db);
+  });
 }
 
 // Note: Cryptographic JWT verification lives in verifyClerkAuth(request, env).
@@ -263,22 +256,57 @@ export async function resolveUserEmail(db: any, userId: string): Promise<string>
   }
 }
 
+export function isPlaceholderEmail(email?: string | null): boolean {
+  const normalized = (email || '').toLowerCase().trim();
+  return !normalized || normalized === 'unknown@example.com' || normalized.endsWith('@placeholder.local');
+}
+
+export async function prepareSafeUserEmail(
+  db: any,
+  userId: string,
+  rawEmail?: string | null,
+  allowClaimFromStale = false
+): Promise<string> {
+  const normalized = (rawEmail || '').toLowerCase().trim();
+  const placeholder = `unknown+${userId}@placeholder.local`;
+  if (isPlaceholderEmail(normalized)) {
+    return placeholder;
+  }
+  try {
+    const conflict: any = await db
+      .prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ? LIMIT 1')
+      .bind(normalized, userId)
+      .first();
+    if (conflict?.id) {
+      if (allowClaimFromStale) {
+        await db
+          .prepare('UPDATE users SET email = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .bind(`migrated+${conflict.id}@placeholder.local`, conflict.id)
+          .run();
+        return normalized;
+      }
+      return placeholder;
+    }
+  } catch (_) {}
+  return normalized;
+}
+
 export async function claimPendingAccess(db: any, userId: string, email?: string | null): Promise<void> {
   if (!db || !userId) return;
   const resolvedEmail = (email || (await resolveUserEmail(db, userId))).toLowerCase().trim();
-  if (!resolvedEmail || resolvedEmail === 'unknown@example.com') return;
-  try {
-    await db
+  if (isPlaceholderEmail(resolvedEmail)) return;
+  await Promise.all([
+    db
       .prepare('UPDATE project_access SET granted_to_user_id = ? WHERE LOWER(granted_to_email) = LOWER(?) AND (granted_to_user_id IS NULL OR granted_to_user_id != ?)')
       .bind(userId, resolvedEmail, userId)
-      .run();
-  } catch (_) {}
-  try {
-    await db
+      .run()
+      .catch(() => {}),
+    db
       .prepare("UPDATE organization_members SET user_id = ?, status = 'active' WHERE LOWER(email) = LOWER(?) AND (user_id IS NULL OR user_id != ?)")
       .bind(userId, resolvedEmail, userId)
-      .run();
-  } catch (_) {}
+      .run()
+      .catch(() => {})
+  ]);
 }
 
 export interface ResolvedProjectAccess {

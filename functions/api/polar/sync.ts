@@ -1,5 +1,5 @@
 import { verifyClerkAuth } from '../_security';
-import { ensureUsersSchema, resolveUserEmail } from '../ga4/_shared';
+import { ensureUsersSchema, prepareSafeUserEmail, resolveUserEmail } from '../ga4/_shared';
 import { getPolarApiBase, resolveTierFromProduct, resolveWorkspaceLimit } from './_shared';
 
 export async function onRequestPost(context: any) {
@@ -78,14 +78,20 @@ export async function onRequestPost(context: any) {
     const workspaceLimit = resolveWorkspaceLimit(tier, metadata?.containers);
     const polarCustomerId = checkout?.customer_id || null;
     const polarSubId = checkout?.subscription_id || null;
-    const safeEmail = callerEmail || checkoutEmail || 'unknown@example.com';
 
     await ensureUsersSchema(env.DB);
+    const safeEmail = await prepareSafeUserEmail(
+      env.DB,
+      auth.userId,
+      callerEmail || checkoutEmail,
+      Boolean(auth.email || (callerEmail && checkoutEmail && callerEmail === checkoutEmail))
+    );
 
     await env.DB.prepare(
       `INSERT INTO users (id, email, subscription_tier, workspace_limit, polar_subscription_id, polar_customer_id)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
+         email = CASE WHEN users.email IS NULL OR users.email = 'unknown@example.com' OR users.email LIKE '%@placeholder.local' THEN excluded.email ELSE users.email END,
          subscription_tier = excluded.subscription_tier,
          workspace_limit = excluded.workspace_limit,
          polar_subscription_id = COALESCE(excluded.polar_subscription_id, users.polar_subscription_id),

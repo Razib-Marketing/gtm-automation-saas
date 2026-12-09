@@ -1,10 +1,13 @@
 // @ts-nocheck
+'use client';
+
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from '../../lib/router';
 import { useAuth, UserButton } from '@clerk/clerk-react';
 import { Menu, X, LayoutDashboard } from 'lucide-react';
 import { isLocalhost } from '../../utils/localDemoStore';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import './Navbar.css';
 
 export const Navbar = () => {
@@ -78,6 +81,7 @@ export const Navbar = () => {
         </div>
 
         <div className="navbar-actions hidden-mobile">
+          <ThemeToggle compact />
           {isSignedIn ? (
             <>
               <a
@@ -144,6 +148,10 @@ export const Navbar = () => {
                 <Link to="/#contact" onClick={closeMobileMenu}>Contact</Link>
 
                 <div className="mobile-auth">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.25rem 0.2rem' }}>
+                    <span style={{ fontSize: '0.84rem', fontWeight: 600, color: '#9CA3AF' }}>Appearance</span>
+                    <ThemeToggle showLabels />
+                  </div>
                   {isSignedIn ? (
                     <>
                       <a

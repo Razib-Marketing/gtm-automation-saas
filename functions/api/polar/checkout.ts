@@ -26,6 +26,8 @@ export async function onRequestPost(context: any) {
         ? Math.max(10, Math.min(100, Number.isFinite(rawContainers) ? rawContainers : 10))
         : 10;
     const requestedProductId = typeof body.productId === 'string' ? body.productId.trim() : '';
+    const requestedDiscountCode =
+      typeof body.discountCode === 'string' ? body.discountCode.trim().toUpperCase() : '';
 
     let userEmail = auth.email;
     try {
@@ -135,6 +137,7 @@ export async function onRequestPost(context: any) {
     const checkoutBody: any = {
       products: [resolvedProductId],
       external_customer_id: clerkUserId,
+      allow_discount_codes: true,
       success_url: successUrl,
       return_url: returnUrl,
       metadata: {
@@ -144,6 +147,37 @@ export async function onRequestPost(context: any) {
         productId: resolvedProductId
       }
     };
+
+    if (requestedDiscountCode) {
+      try {
+        const discQuery = new URLSearchParams({
+          query: requestedDiscountCode,
+          limit: '20'
+        });
+        if (env.POLAR_ORGANIZATION_ID) {
+          discQuery.set('organization_id', String(env.POLAR_ORGANIZATION_ID).trim());
+        }
+        const discRes = await fetch(`${polarApiBase}/discounts/?${discQuery.toString()}`, {
+          headers: polarHeaders
+        });
+        if (discRes.ok) {
+          const discData: any = await discRes.json().catch(() => ({}));
+          const discItems: any[] = Array.isArray(discData?.items) ? discData.items : [];
+          const matched = discItems.find(
+            (d: any) => String(d?.code || '').trim().toUpperCase() === requestedDiscountCode
+          );
+          if (!matched?.id) {
+            return new Response(
+              JSON.stringify({ error: `Discount code "${requestedDiscountCode}" was not found or is inactive.` }),
+              { status: 400, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          checkoutBody.discount_id = matched.id;
+        }
+      } catch (err) {
+        console.warn('Polar discount lookup notice:', err);
+      }
+    }
 
     if (userEmail && isValidEmail(userEmail)) {
       checkoutBody.customer_email = userEmail;

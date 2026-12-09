@@ -3,11 +3,15 @@ export interface WorkerBindings {
   ASSETS: Fetcher;
   BROWSER: BrowserRun;
   RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
+  BREVO_SENDER_EMAIL?: string;
+  BREVO_SENDER_NAME?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   CRON_SECRET?: string;
   CLERK_ISSUER?: string;
   CLERK_JWKS_URL?: string;
+  CLERK_SECRET_KEY?: string;
   POLAR_ACCESS_TOKEN?: string;
   POLAR_ORGANIZATION_ID?: string;
   POLAR_PRODUCT_PRO_ID?: string;

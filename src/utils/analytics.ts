@@ -29,7 +29,7 @@ export const pushDataLayer = (eventName: string, params: Record<string, any> = {
   window.dataLayer.push(payload);
 
   // Debug log in dev mode or when URL contains ?gtm_debug=true
-  if (import.meta.env.DEV || window.location.search.includes('gtm_debug')) {
+  if (process.env.NODE_ENV === 'development' || window.location.search.includes('gtm_debug')) {
     console.log('%c[GTM dataLayer.push]', 'background: #00F0FF; color: #000; font-weight: bold; padding: 2px 6px; border-radius: 4px;', payload);
   }
 };
