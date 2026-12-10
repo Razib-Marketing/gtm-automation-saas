@@ -1803,6 +1803,210 @@ html[data-theme="light"] .ga4-mini-table td {
   border-bottom-color: rgba(15, 23, 42, 0.06) !important;
 }
 
+/* Test Report Modal (.test-report-modal-*) */
+html[data-theme="light"] .test-report-modal-glow {
+  background: radial-gradient(circle, rgba(0, 122, 135, 0.1) 0%, transparent 70%);
+}
+
+html[data-theme="light"] .test-report-modal-close {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #475569;
+}
+
+html[data-theme="light"] .test-report-modal-close:hover {
+  background: #E2E8F0;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .test-report-icon-ring.healthy {
+  background: #E6F6F8;
+  border: 2px solid #007A87;
+  color: #007A87;
+  box-shadow: 0 6px 20px rgba(0, 122, 135, 0.18);
+}
+
+html[data-theme="light"] .test-report-icon-ring.anomaly {
+  background: #FFFBEB;
+  border: 2px solid #D97706;
+  color: #B45309;
+  box-shadow: 0 6px 20px rgba(217, 119, 6, 0.18);
+}
+
+html[data-theme="light"] .test-report-status-badge.healthy {
+  background: #E6F6F8;
+  border-color: #8FD3DC;
+  color: #006E7A;
+}
+
+html[data-theme="light"] .test-report-status-badge.anomaly {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  color: #92400E;
+}
+
+html[data-theme="light"] .test-report-title {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .test-report-subtitle {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .test-report-delivery-card,
+html[data-theme="light"] .test-report-conditions-section {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .test-report-delivery-status,
+html[data-theme="light"] .recipient-pill-delivered {
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #047857;
+}
+
+html[data-theme="light"] .test-report-delivery-status .live-dot {
+  background: #059669;
+  box-shadow: 0 0 6px rgba(5, 150, 105, 0.5);
+}
+
+html[data-theme="light"] .recipient-pill-blocked,
+html[data-theme="light"] .test-report-advisory {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  color: #92400E;
+}
+
+html[data-theme="light"] .test-report-recipient-chip,
+html[data-theme="light"] .test-report-logic-tag {
+  background: #E6F6F8;
+  border-color: #8FD3DC;
+  color: #006E7A;
+}
+
+html[data-theme="light"] .test-report-cond-item {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .test-report-cond-item.passed {
+  border-left: 3px solid #007A87 !important;
+  background: #FFFFFF !important;
+}
+
+html[data-theme="light"] .test-report-cond-item.triggered {
+  border-left: 3px solid #D97706 !important;
+  background: #FFFBEB !important;
+}
+
+html[data-theme="light"] .cond-metric-name {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .cond-segment-tag {
+  background: #EEF2FF;
+  color: #4338CA;
+}
+
+html[data-theme="light"] .cond-rule-tag,
+html[data-theme="light"] .cond-telemetry-row {
+  color: #475569;
+}
+
+html[data-theme="light"] .cond-val-pill {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+html[data-theme="light"] .cond-val-pill strong {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .cond-change-badge.negative {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+
+html[data-theme="light"] .cond-change-badge.positive {
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #047857;
+}
+
+html[data-theme="light"] .cond-status-pill.ok {
+  color: #006E7A;
+}
+
+html[data-theme="light"] .cond-status-pill.alert {
+  color: #B45309;
+}
+
+html[data-theme="light"] .btn-modal-done {
+  background: linear-gradient(135deg, #007A87 0%, #0369A1 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 8px 20px rgba(0, 122, 135, 0.25);
+}
+
+html[data-theme="light"] .btn-modal-done:hover {
+  box-shadow: 0 10px 26px rgba(0, 122, 135, 0.35);
+}
+
+/* Audit Modal & Organization Modal inner contrast */
+html[data-theme="light"] .audit-modal-close,
+html[data-theme="light"] .org-modal-close-btn {
+  color: #475569;
+}
+
+html[data-theme="light"] .audit-modal-close:hover,
+html[data-theme="light"] .org-modal-close-btn:hover {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .issue-item strong,
+html[data-theme="light"] .ga4-int-header strong {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .issue-action {
+  background: #E6F6F8 !important;
+  border-left-color: #007A87 !important;
+  color: #1E293B !important;
+}
+
+html[data-theme="light"] .action-label {
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .ga4-meta-tag {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #334155;
+}
+
+html[data-theme="light"] .ga4-cat-pill {
+  background: #E6F6F8;
+  border-color: #8FD3DC;
+  color: #006E7A;
+}
+
+html[data-theme="light"] .ga4-int-item {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .ga4-int-item.linked .ga4-int-status {
+  background: #ECFDF5;
+  color: #047857;
+}
+
+html[data-theme="light"] .ga4-int-item.missing .ga4-int-status {
+  background: #FEF2F2;
+  color: #B91C1C;
+}
+
 /* DNS records table inside Dashboard */
 html[data-theme="light"] .dns-records-container {
   background: #F8FAFC !important;
@@ -2034,6 +2238,7 @@ html[data-theme="light"] .billing-action-btn.primary,
 html[data-theme="light"] .current-plan-badge,
 html[data-theme="light"] .org-btn-primary,
 html[data-theme="light"] .org-btn-danger,
+html[data-theme="light"] .btn-modal-done,
 html[data-theme="light"] .btn-cookie-accept {
   color: #FFFFFF !important;
 }
