@@ -5,6 +5,7 @@ import { useAuth } from '@clerk/react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Activity, Users, DollarSign, MousePointerClick } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useTheme } from '../../context/ThemeContext';
 
 interface GA4DashboardProps {
   lockedPropertyId?: string;
@@ -49,6 +50,8 @@ export const GA4Dashboard = ({
 }: GA4DashboardProps = {}) => {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const { isSandboxMode } = useWorkspace();
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const [properties, setProperties] = useState<any[]>([]);
   const [selectedProperty, setSelectedProperty] = useState(lockedPropertyId || '');
   const [data, setData] = useState<any>(null);
@@ -237,15 +240,21 @@ export const GA4Dashboard = ({
                 <div style={{ height: '300px', width: '100%' }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data.chartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="date" stroke="#9CA3AF" fontSize={12} tickLine={false} axisLine={false} />
-                      <YAxis stroke="#9CA3AF" fontSize={12} tickLine={false} axisLine={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255,255,255,0.05)'} />
+                      <XAxis dataKey="date" stroke={isLight ? '#475569' : '#9CA3AF'} fontSize={12} tickLine={false} axisLine={false} />
+                      <YAxis stroke={isLight ? '#475569' : '#9CA3AF'} fontSize={12} tickLine={false} axisLine={false} />
                       <Tooltip
-                        contentStyle={{ backgroundColor: '#1C1F26', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: 'white' }}
-                        itemStyle={{ color: 'white' }}
+                        contentStyle={{
+                          backgroundColor: isLight ? '#FFFFFF' : '#1C1F26',
+                          border: isLight ? '1px solid rgba(15, 23, 42, 0.12)' : '1px solid rgba(255,255,255,0.1)',
+                          borderRadius: '8px',
+                          color: isLight ? '#0F172A' : 'white',
+                          boxShadow: isLight ? '0 8px 24px rgba(15, 23, 42, 0.12)' : undefined
+                        }}
+                        itemStyle={{ color: isLight ? '#0F172A' : 'white' }}
                       />
-                      <Line type="monotone" dataKey="sessions" stroke="#00F0FF" strokeWidth={3} dot={false} activeDot={{ r: 6 }} name="Sessions" />
-                      <Line type="monotone" dataKey="conversions" stroke="#34D399" strokeWidth={3} dot={false} name="Conversions" />
+                      <Line type="monotone" dataKey="sessions" stroke={isLight ? '#007A87' : '#00F0FF'} strokeWidth={3} dot={false} activeDot={{ r: 6 }} name="Sessions" />
+                      <Line type="monotone" dataKey="conversions" stroke={isLight ? '#059669' : '#34D399'} strokeWidth={3} dot={false} name="Conversions" />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>

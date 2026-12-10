@@ -1705,6 +1705,162 @@ html[data-theme="light"] .settings-sidebar .sidebar-link.active {
   color: #0284C7;
 }
 
+/* Audit history cards & list items (Observer + Dashboard / GTM Audit) */
+html[data-theme="light"] .recent-audits-card {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="light"] .no-audits-msg,
+html[data-theme="light"] .audit-date,
+html[data-theme="light"] .issue-count {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .audit-list-item {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .audit-list-item:hover {
+  background: #F1F5F9 !important;
+  border-color: rgba(0, 122, 135, 0.28) !important;
+}
+
+html[data-theme="light"] .audit-gtm-id {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .badge-excellent {
+  background: #ECFDF5 !important;
+  color: #047857 !important;
+  border-color: #A7F3D0 !important;
+}
+
+html[data-theme="light"] .badge-good {
+  background: #FFFBEB !important;
+  color: #B45309 !important;
+  border-color: #FDE68A !important;
+}
+
+html[data-theme="light"] .badge-poor {
+  background: #FEF2F2 !important;
+  color: #B91C1C !important;
+  border-color: #FECACA !important;
+}
+
+html[data-theme="light"] .btn-view-audit {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #1E293B !important;
+}
+
+html[data-theme="light"] .btn-view-audit:hover {
+  background: #E6F6F8 !important;
+  border-color: #007A87 !important;
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .pagination-controls button {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #1E293B !important;
+}
+
+html[data-theme="light"] .pagination-controls button:hover:not(:disabled) {
+  background: #F1F5F9 !important;
+  border-color: rgba(0, 122, 135, 0.35) !important;
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .pagination-controls button:disabled {
+  background: #F8FAFC !important;
+  color: #94A3B8 !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+/* GA4 Audit Modal evidence chips & mini tables */
+html[data-theme="light"] .ga4-evidence-chip {
+  background: #F1F5F9 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #1E293B !important;
+}
+
+html[data-theme="light"] .ga4-mini-table-wrap {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme="light"] .ga4-mini-table th {
+  background: #F1F5F9 !important;
+  color: #334155 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme="light"] .ga4-mini-table td {
+  color: #1E293B !important;
+  border-bottom-color: rgba(15, 23, 42, 0.06) !important;
+}
+
+/* DNS records table inside Dashboard */
+html[data-theme="light"] .dns-records-container {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme="light"] .dns-table th {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .dns-table td {
+  color: #0F172A !important;
+  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Contact section inputs */
+html[data-theme="light"] .form-group input,
+html[data-theme="light"] .form-group textarea {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .form-group input::placeholder,
+html[data-theme="light"] .form-group textarea::placeholder {
+  color: #94A3B8 !important;
+}
+
+/* Table headers & borders using dark inline rows (Analytics / Dashboard) */
+html[data-theme="light"] tr[style*="rgba(0,0,0,0.2)"],
+html[data-theme="light"] tr[style*="rgba(0, 0, 0, 0.2)"] {
+  background: #F1F5F9 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme="light"] tr[style*="rgba(255,255,255,0.05)"],
+html[data-theme="light"] tr[style*="rgba(255, 255, 255, 0.05)"] {
+  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Indigo buttons & Observer condition pills */
+html[data-theme="light"] button[style*="99, 102, 241"] {
+  background: #EEF2FF !important;
+  border-color: rgba(79, 70, 229, 0.35) !important;
+  color: #4338CA !important;
+}
+
+html[data-theme="light"] button[style*="99, 102, 241"]:hover {
+  background: #E0E7FF !important;
+  border-color: rgba(79, 70, 229, 0.55) !important;
+}
+
+html[data-theme="light"] :where(.observer-card-info, .observer-card-actions) :where(span, div)[style*="rgba(255, 255, 255, 0.05)"],
+html[data-theme="light"] :where(.observer-card-info, .observer-card-actions) :where(span, div)[style*="rgba(255,255,255,0.05)"] {
+  background: #F1F5F9 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
 /* Inline dark surface / white text fallback for JSX cards & controls */
 html[data-theme="light"] :where(div, button)[style*="rgba(18, 18, 24"],
 html[data-theme="light"] :where(div, button)[style*="rgba(10, 12, 18"],
@@ -1723,11 +1879,26 @@ html[data-theme="light"] select[style*="rgba(15, 23, 42"] {
   border-color: rgba(15, 23, 42, 0.16) !important;
 }
 
-html[data-theme="light"] :where(h1, h2, h3, h4, p, span, strong, div, td, th, label, a)[style*="color: white" i],
-html[data-theme="light"] :where(h1, h2, h3, h4, p, span, strong, div, td, th, label, a)[style*="color:white" i],
-html[data-theme="light"] :where(h1, h2, h3, h4, p, span, strong, div, td, th, label, a)[style*="color:#fff" i],
-html[data-theme="light"] :where(h1, h2, h3, h4, p, span, strong, div, td, th, label, a)[style*="color: #fff" i],
-html[data-theme="light"] :where(h1, h2, h3, h4, p, span, strong, div, td, th, label, a)[style*="color: rgb(255, 255, 255)"] {
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: white" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color:white" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color:#fff" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: #fff" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: rgb(255, 255, 255)"],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: #F9FAFB" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color:#F9FAFB" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: rgb(249, 250, 251)"],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: #F8FAFC" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color:#F8FAFC" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: rgb(248, 250, 252)"],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: #F3F4F6" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color:#F3F4F6" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: rgb(243, 244, 246)"],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: #F1F5F9" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color:#F1F5F9" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: rgb(241, 245, 249)"],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: #E0E7FF" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color:#E0E7FF" i],
+html[data-theme="light"] :where(h1, h2, h3, h4, h5, p, span, strong, div, td, th, label, a)[style*="color: rgb(224, 231, 255)"] {
   color: #0F172A !important;
 }
 
@@ -1762,6 +1933,12 @@ html[data-theme="light"] svg[stroke="#00F0FF" i] {
   stroke: #007A87 !important;
 }
 
+html[data-theme="light"] [style*="color: #67E8F9" i],
+html[data-theme="light"] [style*="color:#67E8F9" i],
+html[data-theme="light"] [style*="color: rgb(103, 232, 249)"] {
+  color: #006E7A !important;
+}
+
 html[data-theme="light"] [style*="color: #38BDF8" i],
 html[data-theme="light"] [style*="color:#38BDF8" i],
 html[data-theme="light"] [style*="color: rgb(56, 189, 248)"],
@@ -1773,12 +1950,33 @@ html[data-theme="light"] svg[stroke="#38BDF8" i] {
   stroke: #0369A1 !important;
 }
 
+html[data-theme="light"] [style*="color: #93C5FD" i],
+html[data-theme="light"] [style*="color:#93C5FD" i],
+html[data-theme="light"] [style*="color: rgb(147, 197, 253)"],
+html[data-theme="light"] [style*="color: #60A5FA" i],
+html[data-theme="light"] [style*="color:#60A5FA" i],
+html[data-theme="light"] [style*="color: rgb(96, 165, 250)"] {
+  color: #1D4ED8 !important;
+}
+
+html[data-theme="light"] [style*="color: #A5B4FC" i],
+html[data-theme="light"] [style*="color:#A5B4FC" i],
+html[data-theme="light"] [style*="color: rgb(165, 180, 252)"] {
+  color: #4338CA !important;
+}
+
 html[data-theme="light"] [style*="color: #6EE7B7" i],
 html[data-theme="light"] [style*="color:#6EE7B7" i],
 html[data-theme="light"] [style*="color: rgb(110, 231, 183)"],
 html[data-theme="light"] [style*="color: #34D399" i],
 html[data-theme="light"] [style*="color:#34D399" i],
-html[data-theme="light"] [style*="color: rgb(52, 211, 153)"] {
+html[data-theme="light"] [style*="color: rgb(52, 211, 153)"],
+html[data-theme="light"] [style*="color: #A7F3D0" i],
+html[data-theme="light"] [style*="color:#A7F3D0" i],
+html[data-theme="light"] [style*="color: rgb(167, 243, 208)"],
+html[data-theme="light"] [style*="color: #4ADE80" i],
+html[data-theme="light"] [style*="color:#4ADE80" i],
+html[data-theme="light"] [style*="color: rgb(74, 222, 128)"] {
   color: #047857 !important;
 }
 
@@ -1791,9 +1989,18 @@ html[data-theme="light"] [style*="color: rgb(251, 191, 36)"] {
   color: #92400E !important;
 }
 
+html[data-theme="light"] [style*="color: #FACC15" i],
+html[data-theme="light"] [style*="color:#FACC15" i],
+html[data-theme="light"] [style*="color: rgb(250, 204, 21)"] {
+  color: #B45309 !important;
+}
+
 html[data-theme="light"] [style*="color: #FCA5A5" i],
 html[data-theme="light"] [style*="color:#FCA5A5" i],
-html[data-theme="light"] [style*="color: rgb(252, 165, 165)"] {
+html[data-theme="light"] [style*="color: rgb(252, 165, 165)"],
+html[data-theme="light"] [style*="color: #F87171" i],
+html[data-theme="light"] [style*="color:#F87171" i],
+html[data-theme="light"] [style*="color: rgb(248, 113, 113)"] {
   color: #B91C1C !important;
 }
 
@@ -1803,6 +2010,12 @@ html[data-theme="light"] [style*="color: rgb(216, 180, 254)"],
 html[data-theme="light"] [style*="color: #C084FC" i],
 html[data-theme="light"] [style*="color:#C084FC" i],
 html[data-theme="light"] [style*="color: rgb(192, 132, 252)"],
+html[data-theme="light"] [style*="color: #C4B5FD" i],
+html[data-theme="light"] [style*="color:#C4B5FD" i],
+html[data-theme="light"] [style*="color: rgb(196, 181, 253)"],
+html[data-theme="light"] [style*="color: #E9D5FF" i],
+html[data-theme="light"] [style*="color:#E9D5FF" i],
+html[data-theme="light"] [style*="color: rgb(233, 213, 255)"],
 html[data-theme="light"] svg[stroke="#C084FC" i],
 html[data-theme="light"] svg[stroke="#A855F7" i] {
   color: #6D28D9 !important;
