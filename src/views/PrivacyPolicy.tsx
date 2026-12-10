@@ -43,12 +43,14 @@ export const PrivacyPolicy = () => {
                 anomaly notifications.
               </li>
               <li>
-                <strong>Google API &amp; OAuth Data:</strong> When you explicitly authorize GTMObserver via Google OAuth 2.0, we receive
-                access and refresh tokens along with metadata and configuration records from your authorized Google Tag Manager
-                accounts/containers/workspaces (tags, triggers, variables, container IDs) and Google Analytics 4 properties
-                (property IDs, display names, aggregated telemetry metrics, and property configuration settings). GTMObserver does{' '}
-                <strong>not</strong> collect, ingest, or store personally identifiable information (PII) about visitors to your external
-                websites.
+                <strong>Google API &amp; OAuth Data (Raw and Aggregated/Anonymized):</strong> When you explicitly authorize GTMObserver
+                via Google OAuth 2.0, we receive OAuth access and refresh tokens along with{' '}
+                <strong>raw configuration data</strong> (Google Tag Manager account IDs, container IDs, workspace names, tags, triggers,
+                variables, and GA4 property identifiers, data streams, key events, custom definitions, and retention/attribution
+                configuration settings) and <strong>aggregated/anonymized telemetry data</strong> from your authorized Google Analytics 4
+                properties (such as aggregated session counts, page views, key event conversions, and ecommerce revenue totals broken
+                down by traffic channel). GTMObserver does <strong>not</strong> collect, ingest, or store personally identifiable
+                information (PII) about end-user visitors to your external websites.
               </li>
               <li>
                 <strong>Billing Metadata:</strong> Subscription status, plan tier, and customer billing identifiers processed by our
@@ -94,7 +96,7 @@ export const PrivacyPolicy = () => {
           <section>
             <h2>4. Google API Services User Data Policy (Limited Use &amp; AI/ML Disclosure)</h2>
             <p>
-              GTMObserver&rsquo;s use and transfer to any other app of information received from Google APIs will adhere to the{' '}
+              The use of raw or derived user data received from Google APIs will adhere to the{' '}
               <a
                 href="https://developers.google.com/terms/api-services-user-data-policy"
                 target="_blank"
@@ -106,18 +108,26 @@ export const PrivacyPolicy = () => {
             </p>
             <ul>
               <li>
-                <strong>No Sale or Advertising Use:</strong> We do not sell, rent, or trade Google user data, and we never use Google
-                user data for serving targeted advertisements, retargeting, or data brokerage.
+                <strong>Prohibited Data Use:</strong> Neither raw nor aggregated/anonymized Google user data is used for any purpose
+                other than providing and improving the user-facing GTM automation, auditing, and GA4 monitoring features requested by
+                you. We strictly prohibit using Google user data for targeted advertising, retargeting, or lending/creditworthiness
+                purposes.
               </li>
               <li>
-                <strong>No Unauthorized Transfers:</strong> We do not transfer Google user data to third parties except as strictly
-                necessary to provide or improve user-facing features requested by you (such as sending anomaly alert emails you
-                configured), to comply with applicable law, or with your explicit consent.
+                <strong>Prohibited Data Transfer &amp; Sale:</strong> We never sell, rent, trade, or transfer raw or
+                aggregated/anonymized Google user data to data brokers, advertisers, or any third parties except as strictly necessary to
+                deliver user-requested features (such as dispatching anomaly alert emails you configured via Brevo), to comply with
+                applicable law, or with your affirmative consent.
               </li>
               <li>
-                <strong>No AI / ML Model Training:</strong> GTMObserver does <strong>not</strong> use data obtained through Google
-                Workspace or Google Analytics / Tag Manager APIs to develop, improve, or train generalized artificial intelligence (AI)
-                and/or machine learning (ML) models.
+                <strong>Prohibited AI / ML Model Training:</strong> GTMObserver does <strong>not</strong> use raw or
+                aggregated/anonymized data obtained through Google APIs to develop, improve, or train artificial intelligence (AI) and/or
+                machine learning (ML) models (including generalized or foundation models).
+              </li>
+              <li>
+                <strong>Prohibited Transfer to Third-Party AI / ML Services:</strong> We do <strong>not</strong> transfer raw or
+                aggregated/anonymized Google user data to any third-party AI or ML services, LLM providers, or external model-training
+                pipelines.
               </li>
               <li>
                 <strong>No Unrelated Human Access:</strong> We do not allow humans to read your Google API data unless we have your
@@ -128,24 +138,28 @@ export const PrivacyPolicy = () => {
           </section>
 
           <section>
-            <h2>5. Data Sharing &amp; Infrastructure Subprocessors</h2>
+            <h2>5. Data Sharing, Data Transfer &amp; Infrastructure Subprocessors</h2>
             <p>
-              To operate the GTMObserver service reliably, we rely strictly on trusted infrastructure providers bound by data protection
-              obligations:
+              To operate GTMObserver reliably, raw and aggregated/anonymized data is processed solely within our application
+              infrastructure and strictly scoped to delivering user-requested features via trusted infrastructure subprocessors bound by
+              written data-protection obligations:
             </p>
             <ul>
               <li>
-                <strong>Cloudflare (Workers &amp; D1):</strong> Edge compute hosting, CDN, TLS termination, and database storage.
+                <strong>Cloudflare (Workers &amp; D1 — Hosting &amp; Storage Provider):</strong> Edge compute hosting, CDN, TLS
+                termination, and isolated encrypted database storage for workspace metadata and OAuth tokens.
               </li>
               <li>
-                <strong>Clerk:</strong> User authentication, session management, and organization/team membership controls.
+                <strong>Clerk (Authentication Provider):</strong> User authentication, session management, and organization/team
+                membership controls (does not receive your GTM or GA4 API datasets).
               </li>
               <li>
-                <strong>Brevo:</strong> Delivery of transactional workspace invitations, contact responses, and user-configured GA4
-                anomaly alert emails from <code>alerts@gtmobserver.com</code>.
+                <strong>Brevo (Transactional Email Provider):</strong> Delivery of workspace invitations, contact responses, and
+                user-configured GA4 anomaly summary alerts from <code>alerts@gtmobserver.com</code> strictly to recipients you specify.
               </li>
               <li>
-                <strong>Polar / Stripe:</strong> Subscription checkout and billing portal administration.
+                <strong>Polar / Stripe (Billing Providers):</strong> Subscription checkout and billing portal administration (never
+                receives your GTM or GA4 API data).
               </li>
             </ul>
           </section>
