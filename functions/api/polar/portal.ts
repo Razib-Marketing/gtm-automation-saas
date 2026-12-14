@@ -1,6 +1,6 @@
 import { verifyClerkAuth } from '../_security';
-import { ensureUsersSchema } from '../ga4/_shared';
-import { getPolarApiBase } from './_shared';
+import { ensureUsersSchema, resolveUserEmail } from '../ga4/_shared';
+import { findActivePolarSubscriptionByEmail, getPolarApiBase } from './_shared';
 
 export async function onRequestPost(context: any) {
   const { request, env } = context;
@@ -34,7 +34,7 @@ export async function onRequestPost(context: any) {
       ? { customer_id: userRow.polar_customer_id }
       : { external_customer_id: auth.userId };
 
-    const res = await fetch(`${polarApiBase}/customer-sessions/`, {
+    let res = await fetch(`${polarApiBase}/customer-sessions/`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${polarToken}`,
@@ -44,7 +44,45 @@ export async function onRequestPost(context: any) {
       body: JSON.stringify(bodyPayload)
     });
 
-    const data: any = await res.json().catch(() => ({}));
+    let data: any = await res.json().catch(() => ({}));
+    if ((!res.ok || !data?.customer_portal_url) && !userRow?.polar_customer_id) {
+      const verifiedEmail = (
+        auth.email ||
+        (await resolveUserEmail(env.DB, auth.userId)) ||
+        ''
+      )
+        .toLowerCase()
+        .trim();
+      const polarSub = verifiedEmail
+        ? await findActivePolarSubscriptionByEmail(env, verifiedEmail).catch(() => null)
+        : null;
+
+      if (polarSub?.customerId) {
+        try {
+          await env.DB.prepare(
+            `UPDATE users
+             SET polar_customer_id = COALESCE(polar_customer_id, ?),
+                 polar_subscription_id = COALESCE(polar_subscription_id, ?),
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?`
+          )
+            .bind(polarSub.customerId, polarSub.subscriptionId, auth.userId)
+            .run();
+        } catch (_) {}
+
+        res = await fetch(`${polarApiBase}/customer-sessions/`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${polarToken}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({ customer_id: polarSub.customerId })
+        });
+        data = await res.json().catch(() => ({}));
+      }
+    }
+
     if (!res.ok || !data?.customer_portal_url) {
       return new Response(
         JSON.stringify({

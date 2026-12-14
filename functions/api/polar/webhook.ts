@@ -204,7 +204,26 @@ export async function onRequestPost(context: any) {
       const subscriptionId = data.subscription_id || (eventType.startsWith('subscription.') ? data.id : null);
 
       if (clerkUserId) {
-        const safeEmail = await prepareSafeUserEmail(env.DB, clerkUserId, email, true);
+        let targetUserId = clerkUserId;
+        if (email && email !== 'unknown@example.com') {
+          const existingById = await env.DB.prepare('SELECT id FROM users WHERE id = ? LIMIT 1')
+            .bind(clerkUserId)
+            .first()
+            .catch(() => null);
+          if (!existingById) {
+            const existingByEmail: any = await env.DB.prepare(
+              'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1'
+            )
+              .bind(email)
+              .first()
+              .catch(() => null);
+            if (existingByEmail?.id) {
+              targetUserId = String(existingByEmail.id);
+            }
+          }
+        }
+
+        const safeEmail = await prepareSafeUserEmail(env.DB, targetUserId, email, true);
         await env.DB.prepare(`
           INSERT INTO users (id, email, subscription_tier, workspace_limit, stripe_subscription_id, polar_subscription_id, polar_customer_id)
           VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -216,7 +235,7 @@ export async function onRequestPost(context: any) {
             polar_customer_id = COALESCE(excluded.polar_customer_id, users.polar_customer_id),
             stripe_subscription_id = COALESCE(excluded.stripe_subscription_id, users.stripe_subscription_id),
             updated_at = CURRENT_TIMESTAMP
-        `).bind(clerkUserId, safeEmail, tier, workspaceLimit, subscriptionId, subscriptionId, customerId).run();
+        `).bind(targetUserId, safeEmail, tier, workspaceLimit, subscriptionId, subscriptionId, customerId).run();
 
         if (email && email !== 'unknown@example.com') {
           context.waitUntil(sendPurchaseSuccessEmail(env, email, name, tier, workspaceLimit));
@@ -238,28 +257,44 @@ export async function onRequestPost(context: any) {
       const subscriptionId = data.id;
       const metadata = data.metadata || {};
       const customer = data.customer || {};
+      const email = customer.email || data.customer_email || metadata.email || '';
       const clerkUserId =
         metadata.clerkUserId ||
         data.external_customer_id ||
         customer.external_id ||
         null;
 
+      let changes = 0;
       if (clerkUserId) {
-        await env.DB.prepare("UPDATE users SET subscription_tier = 'free', workspace_limit = 0 WHERE id = ?")
+        const res = await env.DB.prepare(
+          "UPDATE users SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+        )
           .bind(clerkUserId)
           .run();
-      } else if (subscriptionId) {
-        await env.DB.prepare(`
+        changes = res?.meta?.changes ?? 0;
+      }
+      if (changes === 0 && subscriptionId) {
+        const res = await env.DB.prepare(`
           UPDATE users 
-          SET subscription_tier = 'free', workspace_limit = 0
+          SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
           WHERE polar_subscription_id = ? OR stripe_subscription_id = ?
         `).bind(subscriptionId, subscriptionId).run();
+        changes = res?.meta?.changes ?? 0;
+      }
+      if (changes === 0 && email && email !== 'unknown@example.com') {
+        await env.DB.prepare(`
+          UPDATE users
+          SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
+          WHERE LOWER(email) = LOWER(?)
+        `).bind(email).run();
       }
     } else if (eventType === 'subscription.updated') {
       const status = String(data.status || '').toLowerCase();
       const subscriptionId = data.id;
       const metadata = data.metadata || {};
       const customer = data.customer || {};
+      const customerId = customer.id || data.customer_id || null;
+      const email = customer.email || data.customer_email || metadata.email || '';
       const clerkUserId =
         metadata.clerkUserId ||
         data.external_customer_id ||
@@ -270,28 +305,67 @@ export async function onRequestPost(context: any) {
       const workspaceLimit = resolveWorkspaceLimit(tier, metadata.containers);
 
       if (status === 'active' || status === 'trialing') {
+        let changes = 0;
         if (clerkUserId) {
-          await env.DB.prepare('UPDATE users SET subscription_tier = ?, workspace_limit = ? WHERE id = ?')
-            .bind(tier, workspaceLimit, clerkUserId)
+          const res = await env.DB.prepare(
+            `UPDATE users
+             SET subscription_tier = ?,
+                 workspace_limit = ?,
+                 polar_subscription_id = COALESCE(?, polar_subscription_id),
+                 polar_customer_id = COALESCE(?, polar_customer_id),
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?`
+          )
+            .bind(tier, workspaceLimit, subscriptionId, customerId, clerkUserId)
             .run();
-        } else if (subscriptionId) {
-          await env.DB.prepare(`
+          changes = res?.meta?.changes ?? 0;
+        }
+        if (changes === 0 && subscriptionId) {
+          const res = await env.DB.prepare(`
             UPDATE users 
-            SET subscription_tier = ?, workspace_limit = ?
+            SET subscription_tier = ?,
+                workspace_limit = ?,
+                polar_customer_id = COALESCE(?, polar_customer_id),
+                updated_at = CURRENT_TIMESTAMP
             WHERE polar_subscription_id = ? OR stripe_subscription_id = ?
-          `).bind(tier, workspaceLimit, subscriptionId, subscriptionId).run();
+          `).bind(tier, workspaceLimit, customerId, subscriptionId, subscriptionId).run();
+          changes = res?.meta?.changes ?? 0;
+        }
+        if (changes === 0 && email && email !== 'unknown@example.com') {
+          await env.DB.prepare(`
+            UPDATE users
+            SET subscription_tier = ?,
+                workspace_limit = ?,
+                polar_subscription_id = COALESCE(?, polar_subscription_id),
+                polar_customer_id = COALESCE(?, polar_customer_id),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE LOWER(email) = LOWER(?)
+          `).bind(tier, workspaceLimit, subscriptionId, customerId, email).run();
         }
       } else if (status === 'canceled' || status === 'past_due' || status === 'unpaid' || status === 'revoked') {
+        let changes = 0;
         if (clerkUserId) {
-          await env.DB.prepare("UPDATE users SET subscription_tier = 'free', workspace_limit = 0 WHERE id = ?")
+          const res = await env.DB.prepare(
+            "UPDATE users SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+          )
             .bind(clerkUserId)
             .run();
-        } else if (subscriptionId) {
-          await env.DB.prepare(`
+          changes = res?.meta?.changes ?? 0;
+        }
+        if (changes === 0 && subscriptionId) {
+          const res = await env.DB.prepare(`
             UPDATE users 
-            SET subscription_tier = 'free', workspace_limit = 0
+            SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
             WHERE polar_subscription_id = ? OR stripe_subscription_id = ?
           `).bind(subscriptionId, subscriptionId).run();
+          changes = res?.meta?.changes ?? 0;
+        }
+        if (changes === 0 && email && email !== 'unknown@example.com') {
+          await env.DB.prepare(`
+            UPDATE users
+            SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
+            WHERE LOWER(email) = LOWER(?)
+          `).bind(email).run();
         }
       }
     }

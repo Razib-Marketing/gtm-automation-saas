@@ -110,3 +110,122 @@ export function normalizePolarProduct(raw: any, env: any): PolarNormalizedProduc
     benefits
   };
 }
+
+export interface ActivePolarSubscription {
+  customerId: string;
+  subscriptionId: string;
+  productId: string | null;
+  tier: 'pro' | 'custom';
+  workspaceLimit: number;
+  externalId: string | null;
+}
+
+export async function findActivePolarSubscriptionByEmail(
+  env: any,
+  email: string
+): Promise<ActivePolarSubscription | null> {
+  const polarToken = env?.POLAR_ACCESS_TOKEN;
+  const normalizedEmail = String(email || '').toLowerCase().trim();
+  if (!polarToken || !normalizedEmail) return null;
+
+  const polarApiBase = getPolarApiBase(env);
+  const headers = {
+    Authorization: `Bearer ${polarToken}`,
+    Accept: 'application/json'
+  };
+
+  try {
+    const custQuery = new URLSearchParams({
+      email: normalizedEmail,
+      limit: '10'
+    });
+    if (env?.POLAR_ORGANIZATION_ID) {
+      custQuery.set('organization_id', String(env.POLAR_ORGANIZATION_ID).trim());
+    }
+
+    const custRes = await fetch(`${polarApiBase}/customers/?${custQuery.toString()}`, {
+      headers,
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!custRes.ok) return null;
+
+    const custData: any = await custRes.json().catch(() => null);
+    const customers: any[] = Array.isArray(custData?.items) ? custData.items : [];
+    const matchedCustomers = customers.filter(
+      (c) => String(c?.email || '').toLowerCase().trim() === normalizedEmail && c?.id
+    );
+    if (matchedCustomers.length === 0) return null;
+
+    let best: ActivePolarSubscription | null = null;
+
+    for (const cust of matchedCustomers) {
+      const subQuery = new URLSearchParams({
+        customer_id: String(cust.id),
+        active: 'true',
+        limit: '20'
+      });
+      const subRes = await fetch(`${polarApiBase}/subscriptions/?${subQuery.toString()}`, {
+        headers,
+        signal: AbortSignal.timeout(4000)
+      });
+      if (!subRes.ok) continue;
+
+      const subData: any = await subRes.json().catch(() => null);
+      const subs: any[] = Array.isArray(subData?.items) ? subData.items : [];
+
+      for (const sub of subs) {
+        const status = String(sub?.status || '').toLowerCase().trim();
+        if (status !== 'active' && status !== 'trialing') continue;
+
+        const productId = sub?.product_id || sub?.product?.id || sub?.metadata?.productId || null;
+        const tier = resolveTierFromProduct(env, productId, sub?.metadata?.tier);
+        const workspaceLimit = resolveWorkspaceLimit(tier, sub?.metadata?.containers);
+
+        const candidate: ActivePolarSubscription = {
+          customerId: String(cust.id),
+          subscriptionId: String(sub.id),
+          productId: productId ? String(productId) : null,
+          tier,
+          workspaceLimit,
+          externalId: cust?.external_id ? String(cust.external_id) : null
+        };
+
+        if (
+          !best ||
+          (candidate.tier === 'custom' && best.tier !== 'custom') ||
+          (candidate.tier === best.tier && candidate.workspaceLimit > best.workspaceLimit)
+        ) {
+          best = candidate;
+        }
+      }
+    }
+
+    return best;
+  } catch (err) {
+    console.warn('Polar email subscription lookup warning:', err);
+    return null;
+  }
+}
+
+export async function syncPolarCustomerExternalId(
+  env: any,
+  customerId: string,
+  clerkUserId: string
+): Promise<void> {
+  const polarToken = env?.POLAR_ACCESS_TOKEN;
+  if (!polarToken || !customerId || !clerkUserId) return;
+
+  try {
+    const polarApiBase = getPolarApiBase(env);
+    await fetch(`${polarApiBase}/customers/${encodeURIComponent(customerId)}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${polarToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ external_id: clerkUserId }),
+      signal: AbortSignal.timeout(4000)
+    });
+  } catch (_) {}
+}

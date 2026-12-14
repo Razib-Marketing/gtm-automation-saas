@@ -16,6 +16,10 @@ import {
   resolveClerkVerifiedEmail,
   UNLIMITED_WORKSPACE_LIMIT
 } from '../_security';
+import {
+  findActivePolarSubscriptionByEmail,
+  syncPolarCustomerExternalId
+} from '../polar/_shared';
 
 export async function onRequestGet(context: any) {
   const { request, env } = context;
@@ -116,6 +120,43 @@ export async function onRequestGet(context: any) {
           .bind(UNLIMITED_WORKSPACE_LIMIT, clerkUserId)
           .run();
       } catch (_) {}
+    } else if (
+      verifiedEmail &&
+      (dbResult.subscription_tier || 'free').toLowerCase() === 'free' &&
+      env?.POLAR_ACCESS_TOKEN
+    ) {
+      // Self-heal subscriptions purchased in Polar under a prior Clerk user ID
+      const polarSub = await findActivePolarSubscriptionByEmail(env, verifiedEmail).catch(() => null);
+      if (polarSub) {
+        try {
+          await env.DB.prepare(
+            `UPDATE users
+             SET subscription_tier = ?,
+                 workspace_limit = ?,
+                 polar_subscription_id = COALESCE(?, polar_subscription_id),
+                 polar_customer_id = COALESCE(?, polar_customer_id),
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?`
+          )
+            .bind(
+              polarSub.tier,
+              polarSub.workspaceLimit,
+              polarSub.subscriptionId,
+              polarSub.customerId,
+              clerkUserId
+            )
+            .run();
+
+          dbResult.subscription_tier = polarSub.tier;
+          dbResult.workspace_limit = polarSub.workspaceLimit;
+          dbResult.polar_subscription_id = dbResult.polar_subscription_id || polarSub.subscriptionId;
+          dbResult.polar_customer_id = dbResult.polar_customer_id || polarSub.customerId;
+
+          if (!polarSub.externalId || polarSub.externalId !== clerkUserId) {
+            context.waitUntil(syncPolarCustomerExternalId(env, polarSub.customerId, clerkUserId));
+          }
+        } catch (_) {}
+      }
     }
 
     const [, auditRow, projRow, sharedGrant, orgMem, orgOwned, clerkOrgRow]: any[] = await Promise.all([
