@@ -22,7 +22,10 @@ import {
   getBrowserTimezone,
   formatPeriodLabel,
   getThresholdUnitSuffix,
-  formatConditionRuleBadge
+  formatConditionRuleBadge,
+  getRecommendedTemplates,
+  getCategoryForWebsiteType,
+  buildMergedConditionsFromTemplates
 } from '../data/observerTemplates';
 import type { IncidentTemplate, ConditionOperator, DeviceCategory } from '../data/observerTemplates';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -44,6 +47,10 @@ interface ConditionItem {
   customSource?: string;
   conditionType: ConditionOperator;
   thresholdPercentage: number;
+  groupId?: string;
+  groupName?: string;
+  groupMatchType?: 'ALL' | 'ANY';
+  comparisonPeriod?: string;
 }
 
 interface TestReportResult {
@@ -51,6 +58,7 @@ interface TestReportResult {
   status: 'success' | 'anomaly' | 'error';
   propertyName?: string;
   comparisonPeriod?: string;
+  combinedMonitorCount?: number;
   dateRangeSummary?: {
     label: string;
     current: { startDate: string; endDate: string };
@@ -76,6 +84,8 @@ interface TestReportResult {
     percentChange: number;
     isTriggered: boolean;
     operatorLabel?: string;
+    groupName?: string;
+    comparisonLabel?: string;
   }>;
   emailStatus?: string;
   emailError?: string | null;
@@ -141,8 +151,10 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
   const [alertEmails, setAlertEmails] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState('');
   const [setupMode, setSetupMode] = useState<'template' | 'manual'>('manual');
-  const [activeTemplateCategory, setActiveTemplateCategory] = useState<string>('All');
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [activeTemplateCategory, setActiveTemplateCategory] = useState<string>(() =>
+    getCategoryForWebsiteType(project?.website_type)
+  );
+  const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestReportResult | null>(null);
@@ -176,6 +188,10 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     if (project) {
       setSelectedProperty(project.ga4_property_id || '');
       setWebsiteType(project.website_type || 'general');
+      const mappedCat = getCategoryForWebsiteType(project.website_type);
+      if (mappedCat !== 'All') {
+        setActiveTemplateCategory(mappedCat);
+      }
     }
   }, [project?.id, project?.ga4_property_id, project?.website_type]);
 
@@ -435,20 +451,87 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     }
   };
 
-  const applyTemplate = (tmpl: IncidentTemplate) => {
-    setSelectedTemplateId(tmpl.id);
-    setWebsiteType(tmpl.websiteType || 'general');
-    setMatchType(tmpl.matchType);
-    if (tmpl.period) setPeriod(tmpl.period);
-    setConditions(tmpl.conditions.map((c, i) => ({
-      id: String(Date.now() + i),
+  const recommendationContextCategory = React.useMemo(() => {
+    if (activeTemplateCategory !== 'All') return activeTemplateCategory;
+    if (selectedTemplateIds.length > 0) {
+      const firstSelected = INCIDENT_TEMPLATES.find(t => t.id === selectedTemplateIds[0]);
+      if (firstSelected) return firstSelected.category;
+    }
+    return getCategoryForWebsiteType(project?.website_type || websiteType);
+  }, [activeTemplateCategory, selectedTemplateIds, project?.website_type, websiteType]);
+
+  const recommendedTemplates = React.useMemo(
+    () => getRecommendedTemplates(recommendationContextCategory),
+    [recommendationContextCategory]
+  );
+
+  const recommendedIdSet = React.useMemo(
+    () => new Set(recommendedTemplates.map(t => t.id)),
+    [recommendedTemplates]
+  );
+
+  const syncConditionsFromTemplateIds = (nextIds: string[]) => {
+    const customConditions = conditions.filter(c => !c.groupId);
+    const mergedFromTemplates: ConditionItem[] = buildMergedConditionsFromTemplates(nextIds).map((c, i) => ({
+      id: `tpl_${Date.now()}_${i}`,
       metric: c.metric,
       source: c.source,
       medium: c.medium,
       device: c.device || 'all',
       conditionType: c.conditionType,
-      thresholdPercentage: c.thresholdPercentage
-    })));
+      thresholdPercentage: c.thresholdPercentage,
+      groupId: c.groupId,
+      groupName: c.groupName,
+      groupMatchType: c.groupMatchType,
+      comparisonPeriod: c.comparisonPeriod
+    }));
+
+    const combined = [...mergedFromTemplates, ...customConditions];
+    if (combined.length > 0) {
+      setConditions(combined);
+    } else {
+      setConditions([
+        { id: '1', metric: 'sessions', source: 'all', medium: '', device: 'all', conditionType: 'drops_below', thresholdPercentage: 20 }
+      ]);
+    }
+
+    if (nextIds.length === 1) {
+      const single = INCIDENT_TEMPLATES.find(t => t.id === nextIds[0]);
+      if (single) {
+        setWebsiteType(single.websiteType || 'general');
+        setMatchType(single.matchType);
+        if (single.period) setPeriod(single.period);
+      }
+    } else if (nextIds.length > 1) {
+      const first = INCIDENT_TEMPLATES.find(t => t.id === nextIds[0]);
+      if (first?.websiteType && first.websiteType !== 'general') {
+        setWebsiteType(first.websiteType);
+      }
+      setMatchType('ANY');
+    } else {
+      setWebsiteType(project?.website_type || 'general');
+    }
+  };
+
+  const toggleTemplate = (tmpl: IncidentTemplate) => {
+    const exists = selectedTemplateIds.includes(tmpl.id);
+    const nextIds = exists
+      ? selectedTemplateIds.filter(id => id !== tmpl.id)
+      : [...selectedTemplateIds, tmpl.id];
+    setSelectedTemplateIds(nextIds);
+    syncConditionsFromTemplateIds(nextIds);
+  };
+
+  const applyRecommendedPack = (categoryKey: string) => {
+    const recIds = getRecommendedTemplates(categoryKey).map(t => t.id);
+    const nextIds = Array.from(new Set([...selectedTemplateIds, ...recIds]));
+    setSelectedTemplateIds(nextIds);
+    syncConditionsFromTemplateIds(nextIds);
+  };
+
+  const clearSelectedTemplates = () => {
+    setSelectedTemplateIds([]);
+    syncConditionsFromTemplateIds([]);
   };
 
   const addCondition = () => {
@@ -517,7 +600,11 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
           medium: finalMedium,
           device: finalDevice,
           conditionType: c.conditionType,
-          thresholdPercentage: Number.isFinite(parsedThresh) ? parsedThresh : 0
+          thresholdPercentage: Number.isFinite(parsedThresh) ? parsedThresh : 0,
+          ...(c.groupId ? { groupId: c.groupId } : {}),
+          ...(c.groupName ? { groupName: c.groupName } : {}),
+          ...(c.groupMatchType ? { groupMatchType: c.groupMatchType } : {}),
+          ...(c.comparisonPeriod ? { comparisonPeriod: c.comparisonPeriod } : {})
         };
       });
 
@@ -540,7 +627,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
           conditions: mappedConditions
         });
         setEditingId(null);
-        setSelectedTemplateId(null);
+        setSelectedTemplateIds([]);
         setWebsiteType(project?.website_type || 'general');
         await fetchMonitors();
         return;
@@ -571,7 +658,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
 
       if (res.ok) {
         setEditingId(null);
-        setSelectedTemplateId(null);
+        setSelectedTemplateIds([]);
         setWebsiteType(project?.website_type || 'general');
         await fetchMonitors();
       } else {
@@ -585,76 +672,85 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     }
   };
 
-  const handleTest = async (id: string) => {
-    setTestingId(id);
-    const monitorObj = monitors.find(m => m.id === id);
-    if (isSandboxMode && monitorObj) {
-      const conds = (monitorObj.conditions || []).map((c: any) => ({
-        metric: c.metric,
-        source: c.source || 'all',
-        medium: c.medium || 'all',
-        device: c.device || 'all',
-        conditionType: c.conditionType,
-        thresholdPercentage: c.thresholdPercentage,
-        pastVal: 1240,
-        currentVal: 1385,
-        formattedPast: '1,240',
-        formattedCurrent: '1,385',
-        percentChange: 11.7,
-        isTriggered: false,
-        operatorLabel: formatConditionRuleBadge(c)
-      }));
+  const runMonitorTestRequest = async (ids: string[], spinnerKey: string) => {
+    if (ids.length === 0) return;
+    setTestingId(spinnerKey);
+    const primaryObj = monitors.find(m => m.id === ids[0]);
+    if (isSandboxMode && primaryObj) {
+      const selectedMonitors = monitors.filter(m => ids.includes(m.id));
+      const conds = selectedMonitors.flatMap((m: any, mIdx: number) =>
+        (m.conditions || []).map((c: any) => ({
+          metric: c.metric,
+          source: c.source || 'all',
+          medium: c.medium || 'all',
+          device: c.device || 'all',
+          conditionType: c.conditionType,
+          thresholdPercentage: c.thresholdPercentage,
+          pastVal: 1240,
+          currentVal: 1385,
+          formattedPast: '1,240',
+          formattedCurrent: '1,385',
+          percentChange: 11.7,
+          isTriggered: false,
+          operatorLabel: formatConditionRuleBadge(c),
+          groupName: c.groupName || (selectedMonitors.length > 1 ? `Monitor #${mIdx + 1}` : undefined),
+          comparisonLabel: c.comparisonPeriod ? formatPeriodLabel(c.comparisonPeriod) : undefined
+        }))
+      );
       setTestResult({
         isOpen: true,
         status: 'success',
-        propertyName: monitorObj.property_name || 'Local Sandbox Property',
-        comparisonPeriod: monitorObj.comparison_period || 'yesterday_vs_last_week',
+        propertyName: primaryObj.property_name || 'Local Sandbox Property',
+        comparisonPeriod: primaryObj.comparison_period || 'yesterday_vs_last_week',
+        combinedMonitorCount: selectedMonitors.length,
         schedule: {
-          time: monitorObj.scheduleTime || '08:00',
-          timezone: monitorObj.scheduleTimezone || 'UTC',
-          frequency: monitorObj.scheduleFrequency || 'daily'
+          time: primaryObj.scheduleTime || '08:00',
+          timezone: primaryObj.scheduleTimezone || 'UTC',
+          frequency: primaryObj.scheduleFrequency || 'daily'
         },
-        matchType: monitorObj.matchType || 'ANY',
+        matchType: primaryObj.matchType || 'ANY',
         conditions: conds,
-        emailStatus: 'Simulated Local Test Dispatch',
-        recipients: [monitorObj.alert_email || 'alerts@localhost.test'],
-        successfulRecipients: [monitorObj.alert_email || 'alerts@localhost.test'],
+        emailStatus: 'Simulated Local Test Dispatch (1 Email)',
+        recipients: [primaryObj.alert_email || 'alerts@localhost.test'],
+        successfulRecipients: [primaryObj.alert_email || 'alerts@localhost.test'],
         failedRecipients: []
       });
       setTestingId(null);
       return;
     }
     try {
+      const payload = ids.length > 1 ? { monitorIds: ids } : { monitorId: ids[0] };
       const res = await fetch('/api/ga4/test', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${await getToken()}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ monitorId: id })
+        body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data) {
         pushDataLayer('ga4_test_dispatched', {
-          monitor_id: id,
-          property_name: data.propertyName || monitorObj?.property_name,
+          monitor_id: ids.join(','),
+          property_name: data.propertyName || primaryObj?.property_name,
           is_triggered: data.isTriggered
         });
 
         const recipientsList = (data.recipients && data.recipients.length > 0)
           ? data.recipients
-          : (monitorObj?.alert_email
-              ? monitorObj.alert_email.split(/[,;\s]+/).map((e: string) => e.trim()).filter((e: string) => e.includes('@'))
+          : (primaryObj?.alert_email
+              ? primaryObj.alert_email.split(/[,;\s]+/).map((e: string) => e.trim()).filter((e: string) => e.includes('@'))
               : []);
 
         setTestResult({
           isOpen: true,
           status: data.isTriggered ? 'anomaly' : 'success',
-          propertyName: data.propertyName || monitorObj?.property_name || 'GA4 Observer Monitor',
-          comparisonPeriod: data.comparisonPeriod || monitorObj?.comparison_period || 'yesterday_vs_last_week',
+          propertyName: data.propertyName || primaryObj?.property_name || 'GA4 Observer Monitor',
+          comparisonPeriod: data.comparisonPeriod || primaryObj?.comparison_period || 'yesterday_vs_last_week',
+          combinedMonitorCount: data.combinedMonitorCount || ids.length,
           dateRangeSummary: data.dateRangeSummary,
           schedule: data.schedule,
-          matchType: data.matchType || monitorObj?.match_type || 'ANY',
+          matchType: data.matchType || primaryObj?.match_type || 'ANY',
           conditions: data.conditions || [],
           emailStatus: data.emailStatus || 'Sent',
           emailError: data.emailError,
@@ -683,6 +779,19 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     }
   };
 
+  const handleTest = async (id: string) => {
+    await runMonitorTestRequest([id], id);
+  };
+
+  const handleTestCombined = async () => {
+    if (monitors.length === 0) return;
+    const primaryProp = monitors[0]?.property_id;
+    const samePropIds = primaryProp
+      ? monitors.filter(m => m.property_id === primaryProp).map(m => m.id)
+      : monitors.map(m => m.id);
+    await runMonitorTestRequest(samePropIds, '__combined__');
+  };
+
   const handleEdit = (m: any) => {
     setEditingId(m.id);
     setSelectedProperty(m.property_id);
@@ -698,8 +807,15 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
       : [];
     setAlertEmails(parsed);
     setEmailInput('');
-    setSelectedTemplateId(null);
-    setSetupMode('manual');
+    const restoredGroupIds = Array.from(
+      new Set<string>(
+        (Array.isArray(m.conditions) ? m.conditions : [])
+          .map((c: any) => c?.groupId)
+          .filter((g: unknown): g is string => typeof g === 'string' && g.length > 0)
+      )
+    );
+    setSelectedTemplateIds(restoredGroupIds);
+    setSetupMode(restoredGroupIds.length > 0 ? 'template' : 'manual');
     setMatchType(m.matchType || m.match_type || 'ANY');
     if (m.conditions && Array.isArray(m.conditions) && m.conditions.length > 0) {
       setConditions(m.conditions.map((c: any, idx: number) => {
@@ -728,7 +844,11 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
           device,
           customSource,
           conditionType: cType,
-          thresholdPercentage: thresh
+          thresholdPercentage: thresh,
+          ...(c.groupId ? { groupId: c.groupId } : {}),
+          ...(c.groupName ? { groupName: c.groupName } : {}),
+          ...(c.groupMatchType ? { groupMatchType: c.groupMatchType } : {}),
+          ...(c.comparisonPeriod ? { comparisonPeriod: c.comparisonPeriod } : {})
         };
       }));
     } else {
@@ -756,7 +876,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     setWebsiteType(project?.website_type || 'general');
     setAlertEmails(user?.primaryEmailAddress?.emailAddress ? [user.primaryEmailAddress.emailAddress] : []);
     setEmailInput('');
-    setSelectedTemplateId(null);
+    setSelectedTemplateIds([]);
   };
 
   const handleDelete = async (id: string) => {
@@ -1094,12 +1214,12 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                 {/* Setup Mode Selector */}
                 <div style={{ marginBottom: '1.25rem' }}>
                   <label className="module-label" style={{ display: 'block', marginBottom: '0.6rem', color: '#9CA3AF' }}>
-                    Setup Method (1-Click Template vs Manual Builder):
+                    Setup Method (Multi-Template Bundler vs Manual Builder):
                   </label>
                   <div className="template-mode-nav">
                     <button
                       type="button"
-                      onClick={() => { setSetupMode('manual'); setSelectedTemplateId(null); }}
+                      onClick={() => setSetupMode('manual')}
                       className={`template-mode-btn ${setupMode === 'manual' ? 'active' : ''}`}
                     >
                       <Layers size={15} style={{ color: setupMode === 'manual' ? '#00F0FF' : 'inherit' }} />
@@ -1112,22 +1232,52 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                     >
                       <Sparkles size={15} style={{ color: setupMode === 'template' ? '#00F0FF' : 'inherit' }} />
                       Premade Templates ({INCIDENT_TEMPLATES.length})
+                      {selectedTemplateIds.length > 0 && (
+                        <span style={{
+                          fontSize: '0.68rem',
+                          padding: '1px 6px',
+                          borderRadius: '9999px',
+                          background: 'rgba(0, 240, 255, 0.25)',
+                          color: '#00F0FF',
+                          fontWeight: 700
+                        }}>
+                          {selectedTemplateIds.length}
+                        </span>
+                      )}
                     </button>
                   </div>
                 </div>
 
-                {/* Premade Templates Library Grid with Category Filter Tabs */}
+                {/* Premade Templates Library Grid with Category Filter Tabs + Top-3 Recommendations */}
                 {setupMode === 'template' && (
                   <div style={{ marginBottom: '1.5rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                       <label className="module-label" style={{ margin: 0, color: '#D1D5DB' }}>
-                        ⚡ Select a Website Perspective Template (Click to Auto-Configure):
+                        ⚡ Select One or More Templates (Combines Into 1 Single Alert Email):
                       </label>
-                      {selectedTemplateId && (
-                        <span style={{ fontSize: '0.75rem', color: '#00F0FF', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                          <Check size={14} /> Active Template Loaded
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <span className="single-email-pill">
+                          <Check size={12} /> {selectedTemplateIds.length} Templates · {conditions.length} Rules · 1 Email
                         </span>
-                      )}
+                        {selectedTemplateIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={clearSelectedTemplates}
+                            style={{
+                              padding: '0.28rem 0.65rem',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(255, 255, 255, 0.14)',
+                              background: 'transparent',
+                              color: '#9CA3AF',
+                              fontSize: '0.74rem',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Clear Selected
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Interactive Category Tabs */}
@@ -1160,21 +1310,76 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                       })}
                     </div>
 
+                    {/* Best Suitable 3 Recommendations Box */}
+                    <div className="template-recommended-banner">
+                      <div className="template-recommended-header">
+                        <div className="template-recommended-title">
+                          <Sparkles size={15} style={{ color: '#00F0FF' }} />
+                          <span>
+                            Recommended Top 3 for {recommendationContextCategory === 'All' ? 'General Websites' : recommendationContextCategory}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="template-rec-btn"
+                          onClick={() => applyRecommendedPack(recommendationContextCategory)}
+                        >
+                          <Plus size={13} /> Select All 3 Recommended
+                        </button>
+                      </div>
+
+                      <div className="template-rec-chips">
+                        {recommendedTemplates.map(rec => {
+                          const isRecSelected = selectedTemplateIds.includes(rec.id);
+                          return (
+                            <button
+                              key={rec.id}
+                              type="button"
+                              onClick={() => toggleTemplate(rec)}
+                              className={`template-rec-chip ${isRecSelected ? 'active' : ''}`}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                                <span>{rec.icon}</span>
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {rec.name}
+                                </span>
+                              </div>
+                              <span style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                color: isRecSelected ? '#00F0FF' : '#9CA3AF',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0
+                              }}>
+                                {isRecSelected ? '✓ Added' : '+ Add'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <div className="template-card-grid">
                       {INCIDENT_TEMPLATES
                         .filter(tmpl => activeTemplateCategory === 'All' || tmpl.category === activeTemplateCategory)
                         .map(tmpl => {
-                        const isSelected = selectedTemplateId === tmpl.id;
+                        const isSelected = selectedTemplateIds.includes(tmpl.id);
+                        const isRecommended = recommendedIdSet.has(tmpl.id);
                         return (
                           <div
                             key={tmpl.id}
-                            onClick={() => applyTemplate(tmpl)}
+                            onClick={() => toggleTemplate(tmpl)}
                             className={`template-item-card ${isSelected ? 'selected' : ''}`}
                           >
                             <div>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.4rem' }}>
                                 <span style={{ fontSize: '1.35rem' }}>{tmpl.icon}</span>
                                 <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                  {isRecommended && (
+                                    <span className="template-badge-recommended">
+                                      ★ Recommended
+                                    </span>
+                                  )}
                                   <span style={{
                                     fontSize: '0.66rem',
                                     fontWeight: 600,
@@ -1223,7 +1428,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
 
                               <button
                                 type="button"
-                                onClick={(e) => { e.stopPropagation(); applyTemplate(tmpl); }}
+                                onClick={(e) => { e.stopPropagation(); toggleTemplate(tmpl); }}
                                 style={{
                                   width: '100%',
                                   padding: '0.45rem',
@@ -1241,7 +1446,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                                   transition: 'all 0.15s'
                                 }}
                               >
-                                {isSelected ? <><Check size={13} /> Loaded & Active</> : 'Apply Template'}
+                                {isSelected ? <><Check size={13} /> Selected (Click to Remove)</> : <><Plus size={13} /> Select Template</>}
                               </button>
                             </div>
                           </div>
@@ -1255,11 +1460,13 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                     <div>
                       <h5 style={{ margin: 0, color: 'white', fontSize: '0.92rem', fontWeight: 600 }}>
-                        {selectedTemplateId ? '⚙ Customize Applied Template Rules' : '⚙ Active Anomaly Conditions'}
+                        {selectedTemplateIds.length > 0
+                          ? `⚙ Unified Rules (${selectedTemplateIds.length} Template${selectedTemplateIds.length === 1 ? '' : 's'} + Custom Conditions)`
+                          : '⚙ Active Anomaly Conditions'}
                       </h5>
                       <p style={{ margin: '2px 0 0 0', fontSize: '0.75rem', color: '#9CA3AF' }}>
-                        {selectedTemplateId
-                          ? 'All template rules loaded! You can adjust any threshold, change channel or device filters, or add rules below.'
+                        {selectedTemplateIds.length > 0
+                          ? 'Evaluated together in 1 consolidated alert email showing only triggered issues — if everything is OK, no automated alert email is sent.'
                           : 'Define your custom metrics, condition thresholds, acquisition channels, and device perspective triggers.'}
                       </p>
                     </div>
@@ -1269,7 +1476,9 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                   {conditions.length > 1 && (
                     <div style={{ background: 'rgba(99, 102, 241, 0.06)', border: '1px solid rgba(99, 102, 241, 0.25)', padding: '1rem', borderRadius: '8px' }}>
                       <label className="module-label" style={{ display: 'block', marginBottom: '0.5rem', color: '#E0E7FF' }}>
-                        Rule Logic (Compound Conditions)
+                        {selectedTemplateIds.length > 0
+                          ? 'Custom Condition Logic (Templates keep their own AND/OR & Comparison Period)'
+                          : 'Rule Logic (Compound Conditions)'}
                       </label>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem' }}>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', color: '#F3F4F6', fontSize: '0.875rem' }}>
@@ -1292,7 +1501,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                             onChange={() => setMatchType('ALL')}
                             style={{ accentColor: '#6366F1' }}
                           />
-                          <span><strong>Match ALL conditions (AND)</strong> — Alert <em>only if all conditions</em> happen together (e.g. Cross-domain leak or Bot spike)</span>
+                          <span><strong>Match ALL conditions (AND)</strong> — Alert <em>only if all custom conditions</em> happen together</span>
                         </label>
                       </div>
                     </div>
@@ -1334,8 +1543,17 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                           : `Threshold (${unitSuffix})`;
 
                       return (
+                      <div key={c.id}>
+                        {c.groupName && (
+                          <div className="condition-group-pill">
+                            <span>{c.groupName}</span>
+                            <span>•</span>
+                            <span>{formatPeriodLabel(c.comparisonPeriod || period)}</span>
+                            <span>•</span>
+                            <span>Match {c.groupMatchType || matchType}</span>
+                          </div>
+                        )}
                       <div
-                        key={c.id}
                         className="condition-row-grid"
                       >
                         <div>
@@ -1573,6 +1791,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                           </button>
                         </div>
                       </div>
+                      </div>
                       );
                     })}
                   </div>
@@ -1703,8 +1922,29 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
 
           {/* Active Monitors */}
           <div className="selection-card">
-            <div className="selection-header">
+            <div className="selection-header" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
               <h3 className="section-title" style={{ margin: 0 }}>Active Monitors</h3>
+              {monitors.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleTestCombined}
+                  disabled={testingId === '__combined__'}
+                  className="btn-send-report"
+                  title="Evaluate all active monitors and send 1 consolidated report email"
+                >
+                  {testingId === '__combined__' ? (
+                    <>
+                      <Activity size={13} className="animate-spin" />
+                      <span>Sending Combined...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send size={13} />
+                      <span>Send Combined Report (1 Email)</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
             
             <div style={{ marginTop: '1.5rem' }}>
@@ -1725,6 +1965,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                       ? m.conditions
                       : [{ metric: m.metric, conditionType: m.condition_type, thresholdPercentage: m.threshold_percentage }];
                     const mType = m.matchType || m.match_type || 'ANY';
+                    const distinctGroupCount = new Set(condList.map((c: any) => c?.groupId).filter(Boolean)).size;
 
                     return (
                       <motion.div 
@@ -1742,6 +1983,19 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                               backgroundColor: m.status === 'active' ? '#00F0FF' : '#F59E0B' 
                             }} />
                             <h4 style={{ color: 'white', margin: 0, fontWeight: 600 }}>{m.property_name}</h4>
+                            {distinctGroupCount > 1 && (
+                              <span style={{
+                                background: 'rgba(16, 185, 129, 0.14)',
+                                color: '#34D399',
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: '9999px',
+                                border: '1px solid rgba(16, 185, 129, 0.35)'
+                              }}>
+                                {distinctGroupCount} Templates • 1 Email
+                              </span>
+                            )}
                             <span style={{
                               background: mType === 'ALL' ? 'rgba(168, 85, 247, 0.15)' : 'rgba(59, 130, 246, 0.15)',
                               color: mType === 'ALL' ? '#C084FC' : '#93C5FD',
@@ -2312,9 +2566,9 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                           {testResult.propertyName || 'GA4 Observer Monitor'}
                         </h3>
                         <p className="test-report-subtitle">
-                          {testResult.status === 'anomaly' 
-                            ? 'Live telemetry breached your anomaly conditions. An incident alert email has been sent.' 
-                            : 'All GA4 telemetry metrics evaluated healthy and within your normal baseline thresholds.'}
+                          {testResult.status === 'anomaly'
+                            ? `Live telemetry breached your anomaly conditions (${testResult.combinedMonitorCount && testResult.combinedMonitorCount > 1 ? `1 consolidated alert across ${testResult.combinedMonitorCount} monitors` : '1 unified incident alert dispatched'}).`
+                            : 'All GA4 telemetry metrics evaluated healthy (✔ OK) within your normal baseline thresholds.'}
                         </p>
                       </motion.div>
                     </div>
@@ -2444,6 +2698,11 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                             return (
                               <div key={i} className={`test-report-cond-item ${c.isTriggered ? 'triggered' : 'passed'}`}>
                                 <div className="cond-item-left">
+                                  {(c.groupName || c.comparisonLabel) && (
+                                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#00F0FF', marginBottom: '0.2rem' }}>
+                                      {[c.groupName, c.comparisonLabel].filter(Boolean).join(' • ')}
+                                    </div>
+                                  )}
                                   <div className="cond-item-title-row">
                                     <span className="cond-metric-name">{c.metric}</span>
                                     {segParts.length > 0 && (

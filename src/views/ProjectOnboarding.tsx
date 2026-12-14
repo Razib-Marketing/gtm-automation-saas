@@ -34,9 +34,11 @@ import {
   GA4_METRICS,
   getTimezoneOptions,
   getBrowserTimezone,
-  formatConditionRuleBadge
+  formatConditionRuleBadge,
+  getRecommendedTemplates,
+  buildMergedConditionsFromTemplates
 } from '../data/observerTemplates';
-import type { ConditionOperator, IncidentTemplate } from '../data/observerTemplates';
+import type { ConditionOperator } from '../data/observerTemplates';
 import {
   SANDBOX_GA4_PROPERTIES,
   SANDBOX_GTM_ACCOUNTS,
@@ -316,20 +318,26 @@ export const ProjectOnboarding: React.FC = () => {
     fetchWorkspaces();
   }, [selectedGtmAccountId, selectedGtmContainerId, isSandboxMode, getToken]);
 
-  // Pre-recommend matching templates when websiteType changes
+  // Pre-recommend matching Top 3 templates when websiteType changes
   useEffect(() => {
-    const matching = INCIDENT_TEMPLATES.filter((t) => t.websiteType === websiteType);
-    const defaultPick = matching.length > 0 ? [matching[0].id] : [INCIDENT_TEMPLATES[0].id];
-    setSelectedTemplateIds(defaultPick);
+    const recommended = getRecommendedTemplates(websiteType);
+    const defaultPicks = recommended.length > 0 ? recommended.map((t) => t.id) : [INCIDENT_TEMPLATES[0].id];
+    setSelectedTemplateIds(defaultPicks);
   }, [websiteType]);
+
+  const recommendedTemplates = useMemo(() => getRecommendedTemplates(websiteType), [websiteType]);
+  const recommendedIdSet = useMemo(
+    () => new Set(recommendedTemplates.map((t) => t.id)),
+    [recommendedTemplates]
+  );
 
   const sortedTemplates = useMemo(() => {
     return [...INCIDENT_TEMPLATES].sort((a, b) => {
-      const aMatch = a.websiteType === websiteType ? 0 : 1;
-      const bMatch = b.websiteType === websiteType ? 0 : 1;
-      return aMatch - bMatch;
+      const aRec = recommendedIdSet.has(a.id) ? 0 : a.websiteType === websiteType ? 1 : 2;
+      const bRec = recommendedIdSet.has(b.id) ? 0 : b.websiteType === websiteType ? 1 : 2;
+      return aRec - bRec;
     });
-  }, [websiteType]);
+  }, [websiteType, recommendedIdSet]);
 
   const filteredGa4Props = useMemo(() => {
     if (!ga4Search.trim()) return ga4Properties;
@@ -461,28 +469,27 @@ export const ProjectOnboarding: React.FC = () => {
         createdProjectId = created.id;
 
         if (payload.ga4PropertyId && ruleMode !== 'skip') {
-          if (ruleMode === 'templates') {
-            const chosen: IncidentTemplate[] = INCIDENT_TEMPLATES.filter((t) =>
-              selectedTemplateIds.includes(t.id)
-            );
-            chosen.forEach((tpl) => {
+          if (ruleMode === 'templates' && selectedTemplateIds.length > 0) {
+            const mergedConditions = buildMergedConditionsFromTemplates(selectedTemplateIds);
+            const firstTpl = INCIDENT_TEMPLATES.find((t) => selectedTemplateIds.includes(t.id));
+            if (mergedConditions.length > 0) {
               addSandboxMonitor({
                 project_id: createdProjectId,
                 property_id: payload.ga4PropertyId,
                 property_name: payload.ga4PropertyName || payload.ga4PropertyId,
-                metric: tpl.conditions[0]?.metric || 'sessions',
-                threshold_percentage: tpl.conditions[0]?.thresholdPercentage ?? 20,
-                comparison_period: tpl.period,
+                metric: mergedConditions[0].metric || 'sessions',
+                threshold_percentage: mergedConditions[0].thresholdPercentage ?? 20,
+                comparison_period: firstTpl?.period || 'yesterday_vs_last_week',
                 alert_email: alertEmails,
-                matchType: tpl.matchType,
+                matchType: selectedTemplateIds.length === 1 && firstTpl ? firstTpl.matchType : 'ANY',
                 scheduleTime,
                 scheduleTimezone,
                 scheduleFrequency,
                 websiteType,
                 status: 'active',
-                conditions: tpl.conditions
+                conditions: mergedConditions
               });
-            });
+            }
           } else if (ruleMode === 'custom' && customRules.length > 0) {
             addSandboxMonitor({
               project_id: createdProjectId,
@@ -541,9 +548,10 @@ export const ProjectOnboarding: React.FC = () => {
           .filter((e) => e.includes('@'));
 
         if (parsedRecipients.length > 0) {
-          if (ruleMode === 'templates') {
-            const chosen = INCIDENT_TEMPLATES.filter((t) => selectedTemplateIds.includes(t.id));
-            for (const tpl of chosen) {
+          if (ruleMode === 'templates' && selectedTemplateIds.length > 0) {
+            const mergedConditions = buildMergedConditionsFromTemplates(selectedTemplateIds);
+            const firstTpl = INCIDENT_TEMPLATES.find((t) => selectedTemplateIds.includes(t.id));
+            if (mergedConditions.length > 0) {
               await fetch('/api/ga4/monitors', {
                 method: 'POST',
                 headers: {
@@ -554,9 +562,9 @@ export const ProjectOnboarding: React.FC = () => {
                   projectId: createdProjectId,
                   propertyId: payload.ga4PropertyId,
                   propertyName: payload.ga4PropertyName || payload.ga4PropertyId,
-                  comparisonPeriod: tpl.period,
-                  matchType: tpl.matchType,
-                  conditions: tpl.conditions,
+                  comparisonPeriod: firstTpl?.period || 'yesterday_vs_last_week',
+                  matchType: selectedTemplateIds.length === 1 && firstTpl ? firstTpl.matchType : 'ANY',
+                  conditions: mergedConditions,
                   alertEmails: parsedRecipients,
                   scheduleTime,
                   scheduleTimezone,
@@ -1272,74 +1280,91 @@ export const ProjectOnboarding: React.FC = () => {
                 )}
 
                 {ruleMode === 'templates' && (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
-                      gap: '0.8rem',
-                      maxHeight: '270px',
-                      overflowY: 'auto',
-                      marginBottom: '1.25rem'
-                    }}
-                  >
-                    {sortedTemplates.slice(0, 9).map((tpl) => {
-                      const picked = selectedTemplateIds.includes(tpl.id);
-                      const isIndustryMatch = tpl.websiteType === websiteType;
-                      return (
-                        <button
-                          key={tpl.id}
-                          type="button"
-                          onClick={() => toggleTemplateSelection(tpl.id)}
-                          style={{
-                            textAlign: 'left',
-                            padding: '0.9rem',
-                            borderRadius: '10px',
-                            border: picked ? '1px solid #00F0FF' : '1px solid rgba(255,255,255,0.08)',
-                            background: picked ? 'rgba(0, 240, 255, 0.08)' : 'rgba(255,255,255,0.02)',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                            <span style={{ fontSize: '0.86rem', fontWeight: 700, color: 'white' }}>
-                              {tpl.icon} {tpl.name}
-                            </span>
-                            {isIndustryMatch && (
-                              <span
-                                style={{
-                                  fontSize: '0.65rem',
-                                  fontWeight: 700,
-                                  color: selectedTypeMeta.color,
-                                  background: `${selectedTypeMeta.color}1F`,
-                                  padding: '0.12rem 0.45rem',
-                                  borderRadius: '9999px'
-                                }}
-                              >
-                                Match
+                  <div>
+                    <div className="template-recommended-banner" style={{ marginBottom: '0.85rem' }}>
+                      <div className="template-recommended-header">
+                        <div className="template-recommended-title">
+                          <Sparkles size={15} style={{ color: '#00F0FF' }} />
+                          <span>
+                            Recommended Top 3 for {selectedTypeMeta.label} ({selectedTemplateIds.length} selected)
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span className="single-email-pill">1 Consolidated Email</span>
+                          <button
+                            type="button"
+                            className="template-rec-btn"
+                            onClick={() => setSelectedTemplateIds(recommendedTemplates.map((t) => t.id))}
+                          >
+                            Select Top 3
+                          </button>
+                        </div>
+                      </div>
+                      <p style={{ margin: 0, fontSize: '0.76rem', color: '#9CA3AF' }}>
+                        All checked templates combine into one monitor and send 1 unified alert email showing only triggered issues — if everything is OK, no alert email is sent.
+                      </p>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
+                        gap: '0.8rem',
+                        maxHeight: '270px',
+                        overflowY: 'auto',
+                        marginBottom: '1.25rem'
+                      }}
+                    >
+                      {sortedTemplates.slice(0, 9).map((tpl) => {
+                        const picked = selectedTemplateIds.includes(tpl.id);
+                        const isRec = recommendedIdSet.has(tpl.id);
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => toggleTemplateSelection(tpl.id)}
+                            style={{
+                              textAlign: 'left',
+                              padding: '0.9rem',
+                              borderRadius: '10px',
+                              border: picked ? '1px solid #00F0FF' : '1px solid rgba(255,255,255,0.08)',
+                              background: picked ? 'rgba(0, 240, 255, 0.08)' : 'rgba(255,255,255,0.02)',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', marginBottom: '0.35rem' }}>
+                              <span style={{ fontSize: '0.86rem', fontWeight: 700, color: 'white' }}>
+                                {tpl.icon} {tpl.name}
                               </span>
-                            )}
-                          </div>
-                          <div style={{ color: '#9CA3AF', fontSize: '0.76rem', lineHeight: 1.4, marginBottom: '0.45rem' }}>
-                            {tpl.description}
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                            {tpl.conditions.slice(0, 2).map((c, idx) => (
-                              <span
-                                key={idx}
-                                style={{
-                                  fontSize: '0.68rem',
-                                  background: 'rgba(255,255,255,0.06)',
-                                  color: '#D1D5DB',
-                                  padding: '0.15rem 0.45rem',
-                                  borderRadius: '4px'
-                                }}
-                              >
-                                {c.metric}: {formatConditionRuleBadge(c)}
-                              </span>
-                            ))}
-                          </div>
-                        </button>
-                      );
-                    })}
+                              {isRec && (
+                                <span className="template-badge-recommended" style={{ flexShrink: 0 }}>
+                                  ★ Top 3
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ color: '#9CA3AF', fontSize: '0.76rem', lineHeight: 1.4, marginBottom: '0.45rem' }}>
+                              {tpl.description}
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                              {tpl.conditions.slice(0, 2).map((c, idx) => (
+                                <span
+                                  key={idx}
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    background: 'rgba(255,255,255,0.06)',
+                                    color: '#D1D5DB',
+                                    padding: '0.15rem 0.45rem',
+                                    borderRadius: '4px'
+                                  }}
+                                >
+                                  {c.metric}: {formatConditionRuleBadge(c)}
+                                </span>
+                              ))}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 

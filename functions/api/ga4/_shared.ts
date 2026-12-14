@@ -1,4 +1,5 @@
 import type { ClerkAuthContext } from '../_security';
+import { escapeHtml } from '../_security';
 export { verifyClerkAuth } from '../_security';
 export type { ClerkAuthContext } from '../_security';
 
@@ -11,6 +12,10 @@ export interface MonitorConditionInput {
   condition_type?: string;
   thresholdPercentage?: number;
   threshold_percentage?: number;
+  groupId?: string;
+  groupName?: string;
+  groupMatchType?: 'ALL' | 'ANY';
+  comparisonPeriod?: string;
 }
 
 export interface EvaluatedCondition {
@@ -28,6 +33,18 @@ export interface EvaluatedCondition {
   isTriggered: boolean;
   actionText: string;
   operatorLabel: string;
+  groupId?: string;
+  groupName?: string;
+  groupMatchType?: 'ALL' | 'ANY';
+  comparisonPeriod?: string;
+  comparisonLabel?: string;
+  comparedDatesLabel?: string;
+}
+
+export interface DateRangeSummary {
+  currentRange: { startDate: string; endDate: string };
+  previousRange: { startDate: string; endDate: string };
+  label: string;
 }
 
 const isolateSchemaDone = new Set<string>();
@@ -863,6 +880,14 @@ export function getFilterKey(c: { source?: string; medium?: string; device?: str
   return `${s}:::${m}:::${d}`;
 }
 
+export function getQueryKey(
+  c: { source?: string; medium?: string; device?: string; comparisonPeriod?: string },
+  defaultPeriod = 'yesterday_vs_last_week'
+): string {
+  const p = (c.comparisonPeriod || defaultPeriod || 'yesterday_vs_last_week').trim().toLowerCase();
+  return `${p}:::${getFilterKey(c)}`;
+}
+
 export function buildReportBody(
   dateRange: { startDate: string; endDate: string },
   metricNames: string[],
@@ -947,13 +972,17 @@ export function evaluateConditions(
   parsedConditions: MonitorConditionInput[],
   currentValLookup: Record<string, Record<string, number>>,
   pastValLookup: Record<string, Record<string, number>>,
-  matchType: 'ALL' | 'ANY'
-): { evaluatedConditions: EvaluatedCondition[]; isTriggered: boolean } {
+  matchType: 'ALL' | 'ANY',
+  defaultPeriod = 'yesterday_vs_last_week',
+  dateInfoByPeriod?: Record<string, DateRangeSummary>
+): { evaluatedConditions: EvaluatedCondition[]; triggeredAlertConditions: EvaluatedCondition[]; isTriggered: boolean } {
   const evaluatedConditions: EvaluatedCondition[] = parsedConditions.map(cond => {
-    const key = getFilterKey(cond);
+    const queryKey = getQueryKey(cond, defaultPeriod);
+    const filterKey = getFilterKey(cond);
+    const lookupKey = currentValLookup[queryKey] !== undefined ? queryKey : filterKey;
     const ga4Name = mapMetricName(cond.metric);
-    const currentVal = currentValLookup[key]?.[ga4Name] ?? 0;
-    const pastVal = pastValLookup[key]?.[ga4Name] ?? 0;
+    const currentVal = currentValLookup[lookupKey]?.[ga4Name] ?? 0;
+    const pastVal = pastValLookup[lookupKey]?.[ga4Name] ?? 0;
 
     let percentChange = 0;
     if (pastVal > 0) {
@@ -993,6 +1022,9 @@ export function evaluateConditions(
     const mLabel = cond.medium && cond.medium !== 'all' && cond.medium !== 'All' ? cond.medium : 'All';
     const dLabel = cond.device && cond.device !== 'all' && cond.device !== 'All' ? cond.device : 'All';
 
+    const effectivePeriod = (cond.comparisonPeriod || defaultPeriod || 'yesterday_vs_last_week').trim();
+    const pInfo = dateInfoByPeriod?.[effectivePeriod] || dateInfoByPeriod?.[defaultPeriod];
+
     return {
       metric: cond.metric,
       source: sLabel,
@@ -1007,15 +1039,410 @@ export function evaluateConditions(
       percentChange,
       isTriggered,
       actionText,
-      operatorLabel: formatOperatorLabel(cType, safeRawThreshold, cond.metric)
+      operatorLabel: formatOperatorLabel(cType, safeRawThreshold, cond.metric),
+      ...(cond.groupId ? { groupId: cond.groupId } : {}),
+      ...(cond.groupName ? { groupName: cond.groupName } : {}),
+      ...(cond.groupMatchType ? { groupMatchType: cond.groupMatchType } : {}),
+      ...(cond.comparisonPeriod ? { comparisonPeriod: cond.comparisonPeriod } : {}),
+      ...(pInfo
+        ? {
+            comparisonLabel: pInfo.label,
+            comparedDatesLabel: `${pInfo.currentRange.startDate} to ${pInfo.currentRange.endDate} vs ${pInfo.previousRange.startDate} to ${pInfo.previousRange.endDate}`
+          }
+        : {})
     };
   });
 
-  const isTriggered = matchType === 'ALL'
-    ? evaluatedConditions.every(c => c.isTriggered)
-    : evaluatedConditions.some(c => c.isTriggered);
+  const hasGrouped = evaluatedConditions.some(c => Boolean(c.groupId));
+  let isTriggered = false;
+  const triggeredAlertConditions: EvaluatedCondition[] = [];
 
-  return { evaluatedConditions, isTriggered };
+  if (!hasGrouped) {
+    isTriggered = matchType === 'ALL'
+      ? evaluatedConditions.every(c => c.isTriggered)
+      : evaluatedConditions.some(c => c.isTriggered);
+    if (isTriggered) {
+      triggeredAlertConditions.push(...evaluatedConditions.filter(c => c.isTriggered));
+    }
+  } else {
+    const groupsMap = new Map<string, EvaluatedCondition[]>();
+    for (const cond of evaluatedConditions) {
+      const gKey = cond.groupId || '__custom__';
+      const list = groupsMap.get(gKey) || [];
+      list.push(cond);
+      groupsMap.set(gKey, list);
+    }
+    for (const groupConds of groupsMap.values()) {
+      const gMatch: 'ALL' | 'ANY' =
+        groupConds[0]?.groupId && groupConds[0]?.groupMatchType
+          ? groupConds[0].groupMatchType
+          : matchType;
+      const groupFired = gMatch === 'ALL'
+        ? groupConds.every(c => c.isTriggered)
+        : groupConds.some(c => c.isTriggered);
+      if (groupFired) {
+        isTriggered = true;
+        triggeredAlertConditions.push(...groupConds.filter(c => c.isTriggered));
+      }
+    }
+  }
+
+  return { evaluatedConditions, triggeredAlertConditions, isTriggered };
+}
+
+export async function fetchGa4MetricLookups(params: {
+  accessToken: string;
+  propertyId: string;
+  parsedConditions: MonitorConditionInput[];
+  defaultPeriod: string;
+  timeZone: string;
+  nowUtc?: Date;
+}): Promise<{
+  ok: true;
+  currentValLookup: Record<string, Record<string, number>>;
+  pastValLookup: Record<string, Record<string, number>>;
+  dateInfoByPeriod: Record<string, DateRangeSummary>;
+  primaryDateInfo: DateRangeSummary;
+} | {
+  ok: false;
+  status: number;
+  error: string;
+}> {
+  const { accessToken, propertyId, parsedConditions, defaultPeriod, timeZone } = params;
+  const nowUtc = params.nowUtc || new Date();
+  const normalizedDefaultPeriod = (defaultPeriod || 'yesterday_vs_last_week').trim();
+
+  const dateInfoByPeriod: Record<string, DateRangeSummary> = {};
+  const ensurePeriodInfo = (periodVal: string): DateRangeSummary => {
+    const key = periodVal.trim() || normalizedDefaultPeriod;
+    if (!dateInfoByPeriod[key]) {
+      dateInfoByPeriod[key] = resolveDateRanges(key, timeZone, nowUtc);
+    }
+    return dateInfoByPeriod[key];
+  };
+
+  const primaryDateInfo = ensurePeriodInfo(normalizedDefaultPeriod);
+
+  const groups: Record<
+    string,
+    { period: string; source: string; medium: string; device: string; metrics: Set<string> }
+  > = {};
+
+  for (const cond of parsedConditions) {
+    const condPeriod = (cond.comparisonPeriod || normalizedDefaultPeriod).trim();
+    ensurePeriodInfo(condPeriod);
+    const key = getQueryKey(cond, normalizedDefaultPeriod);
+    const s = cond.source && cond.source !== 'all' && cond.source !== 'All' ? cond.source.trim() : '';
+    const m = cond.medium && cond.medium !== 'all' && cond.medium !== 'All' ? cond.medium.trim() : '';
+    const d = cond.device && cond.device !== 'all' && cond.device !== 'All' ? cond.device.trim() : '';
+    if (!groups[key]) {
+      groups[key] = { period: condPeriod, source: s, medium: m, device: d, metrics: new Set() };
+    }
+    groups[key].metrics.add(mapMetricName(cond.metric));
+  }
+
+  const currentValLookup: Record<string, Record<string, number>> = {};
+  const pastValLookup: Record<string, Record<string, number>> = {};
+
+  for (const key of Object.keys(groups)) {
+    const group = groups[key];
+    const dateInfo = ensurePeriodInfo(group.period);
+    const metricList = Array.from(group.metrics);
+
+    const [currentRes, prevRes] = await Promise.all([
+      fetch(`https://analyticsdata.googleapis.com/v1beta/${propertyId}:runReport`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(buildReportBody(dateInfo.currentRange, metricList, group.source, group.medium, group.device))
+      }),
+      fetch(`https://analyticsdata.googleapis.com/v1beta/${propertyId}:runReport`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(buildReportBody(dateInfo.previousRange, metricList, group.source, group.medium, group.device))
+      })
+    ]);
+
+    const currentReport: any = await currentRes.json();
+    if (!currentRes.ok) {
+      return {
+        ok: false,
+        status: currentRes.status,
+        error: currentReport?.error?.message || `Google Analytics Data API error (${currentRes.status})`
+      };
+    }
+
+    const prevReport: any = await prevRes.json();
+    if (!prevRes.ok) {
+      return {
+        ok: false,
+        status: prevRes.status,
+        error: prevReport?.error?.message || `Google Analytics Data API error (${prevRes.status})`
+      };
+    }
+
+    currentValLookup[key] = {};
+    pastValLookup[key] = {};
+
+    if (currentReport.metricHeaders && currentReport.rows?.[0]?.metricValues) {
+      currentReport.metricHeaders.forEach((header: any, index: number) => {
+        const rawVal = parseFloat(currentReport.rows[0].metricValues[index]?.value || '0');
+        currentValLookup[key][header.name] = normalizeMetricValue(header.name, rawVal);
+      });
+    }
+
+    if (prevReport.metricHeaders && prevReport.rows?.[0]?.metricValues) {
+      prevReport.metricHeaders.forEach((header: any, index: number) => {
+        const rawVal = parseFloat(prevReport.rows[0].metricValues[index]?.value || '0');
+        pastValLookup[key][header.name] = normalizeMetricValue(header.name, rawVal);
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    currentValLookup,
+    pastValLookup,
+    dateInfoByPeriod,
+    primaryDateInfo
+  };
+}
+
+export function buildGa4MonitorEmail(params: {
+  cleanName: string;
+  isTriggered: boolean;
+  isManual: boolean;
+  matchType: 'ALL' | 'ANY';
+  comparisonLabel: string;
+  comparedDatesLabel: string;
+  scheduleLabel: string;
+  evaluatedConditions: EvaluatedCondition[];
+  combinedRuleCount?: number;
+}): { subject: string; htmlBody: string } {
+  const {
+    cleanName,
+    isTriggered,
+    isManual,
+    matchType,
+    comparisonLabel,
+    comparedDatesLabel,
+    scheduleLabel,
+    evaluatedConditions,
+    combinedRuleCount = 1
+  } = params;
+
+  const triggeredConditions = evaluatedConditions.filter(c => c.isTriggered);
+  const cardsToRender = isTriggered ? triggeredConditions : evaluatedConditions;
+
+  const headerBg = isTriggered ? '#DC2626' : '#00F0FF';
+  const headerTextColor = isTriggered ? '#FFFFFF' : '#0B0F19';
+  const headerSubColor = isTriggered ? 'rgba(255, 255, 255, 0.85)' : '#1E293B';
+  const headerBorder = isTriggered ? '#B91C1C' : '#00C8D6';
+  const headerTitle = isTriggered ? 'GA4 Anomaly Detected' : 'GA4 Monitor Health Check';
+  const headerIconBadge = isTriggered
+    ? `<div style="margin-bottom: 12px;">
+        <span style="display: inline-block; width: 44px; height: 44px; line-height: 44px; border-radius: 50%; background: #991B1B; color: #FFFFFF; font-size: 22px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.25);">⚠</span>
+       </div>`
+    : `<div style="margin-bottom: 12px;">
+        <span style="display: inline-block; width: 44px; height: 44px; line-height: 44px; border-radius: 50%; background: #0B0F19; color: #00F0FF; font-size: 24px; font-weight: 900; box-shadow: 0 4px 14px rgba(0,0,0,0.2);">✔</span>
+       </div>`;
+
+  const safeCleanName = escapeHtml(cleanName);
+  const safeComparedDates = escapeHtml(comparedDatesLabel);
+  const safeScheduleLabel = escapeHtml(scheduleLabel);
+  const safeDateLabel = escapeHtml(comparisonLabel);
+  const hasGroups = cardsToRender.some(c => Boolean(c.groupName));
+
+  const statusNote = isTriggered
+    ? `<p style="font-size: 15px; color: #1F2937; margin: 0 0 16px 0; line-height: 1.5;">
+        Your ${combinedRuleCount > 1 ? `consolidated (${combinedRuleCount} rules)` : 'Observer'} monitor for <strong>${safeCleanName}</strong> triggered an anomaly alert for <strong>${cardsToRender.length}</strong> issue${cardsToRender.length === 1 ? '' : 's'} below.
+      </p>`
+    : `<p style="font-size: 15px; color: #1F2937; margin: 0 0 16px 0; line-height: 1.5;">
+        This is a ${isManual ? 'manual ' : ''}health check for <strong>${safeCleanName}</strong>. All ${evaluatedConditions.length} evaluated conditions are within expected parameters.
+      </p>`;
+
+  const conditionCardsHtml = cardsToRender
+    .map(c => {
+      const isNegative = c.percentChange < 0;
+      const changeColor = isNegative ? '#DC2626' : '#0284C7';
+      const changeBg = isNegative ? '#FEF2F2' : '#F0F9FF';
+      const changeBorder = isNegative ? '#FCA5A5' : '#BAE6FD';
+      const cardAccent = c.isTriggered ? '#DC2626' : '#00F0FF';
+
+      const statusBadge = c.isTriggered
+        ? '<span style="display: inline-block; background-color: #FEF2F2; color: #DC2626; border: 1px solid #FCA5A5; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;">⚠ TRIGGERED</span>'
+        : '<span style="display: inline-block; background-color: #0B0F19; color: #00F0FF; border: 1px solid #00F0FF; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;">✔ OK</span>';
+
+      let segmentText = 'All Traffic';
+      if (c.source !== 'All' && c.medium !== 'All') {
+        segmentText = `${c.source} / ${c.medium}`;
+      } else if (c.source !== 'All') {
+        segmentText = c.source;
+      } else if (c.medium !== 'All') {
+        segmentText = `Medium: ${c.medium}`;
+      }
+      if (c.device !== 'All') {
+        segmentText += ` • ${c.device.charAt(0).toUpperCase() + c.device.slice(1)}`;
+      }
+
+      const eyebrowParts: string[] = [];
+      if (c.groupName) eyebrowParts.push(c.groupName);
+      if (c.comparisonLabel) eyebrowParts.push(c.comparisonLabel);
+      const eyebrowHtml = eyebrowParts.length > 0
+        ? `<div style="font-size: 10px; font-weight: 700; color: #007A87; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px;">${escapeHtml(eyebrowParts.join(' • '))}</div>`
+        : '';
+
+      return `
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: separate; border-spacing: 0; width: 100%; margin-bottom: 12px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid ${cardAccent}; border-radius: 8px;">
+          <tr>
+            <td style="padding: 12px 14px;">
+              ${eyebrowHtml}
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; width: 100%;">
+                <tr>
+                  <td style="vertical-align: middle; text-align: left;">
+                    <div style="font-size: 15px; font-weight: 700; color: #0F172A; text-transform: capitalize;">
+                      ${escapeHtml(c.metric)}
+                    </div>
+                    <div style="font-size: 11px; color: #64748B; margin-top: 2px;">
+                      Segment: <strong style="color: #475569;">${escapeHtml(segmentText)}</strong>
+                    </div>
+                  </td>
+                  <td style="vertical-align: middle; text-align: right; white-space: nowrap;">
+                    ${statusBadge}
+                  </td>
+                </tr>
+              </table>
+
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; width: 100%; margin-top: 10px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 6px;">
+                <tr>
+                  <td style="padding: 9px 12px; text-align: left; vertical-align: middle;">
+                    <div style="font-size: 11px; color: #64748B; text-transform: uppercase; font-weight: 600; letter-spacing: 0.03em;">
+                      Baseline: <strong style="color: #334155;">${escapeHtml(c.formattedPast)}</strong>
+                      <span style="color: #94A3B8; margin: 0 4px;">→</span>
+                      Current: <strong style="color: #0F172A;">${escapeHtml(c.formattedCurrent)}</strong>
+                    </div>
+                    <div style="font-size: 11px; color: #94A3B8; margin-top: 3px;">
+                      Rule: <span style="color: #64748B;">${escapeHtml(c.operatorLabel)}</span>
+                    </div>
+                  </td>
+                  <td style="padding: 9px 12px; text-align: right; vertical-align: middle; white-space: nowrap;">
+                    <span style="display: inline-block; font-size: 13px; font-weight: 800; color: ${changeColor}; background-color: ${changeBg}; border: 1px solid ${changeBorder}; padding: 3px 9px; border-radius: 5px;">
+                      ${c.percentChange > 0 ? '+' : ''}${c.percentChange.toFixed(1)}%
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      `;
+    })
+    .join('');
+
+  const summaryPillRow = '';
+
+  const htmlBody = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <style>
+        title, style { display: none !important; }
+      </style>
+    </head>
+    <body style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+      <div style="display: none; max-height: 0px; overflow: hidden; mso-hide: all; font-size: 0px; line-height: 0px; max-width: 0px; opacity: 0;">
+        ${isTriggered ? `GA4 Anomaly Alert for ${safeCleanName}` : `Health Check: ${safeCleanName} is Stable`}
+      </div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F1F5F9; margin: 0; padding: 20px 10px; width: 100%;">
+        <tr>
+          <td align="center">
+            <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 580px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.06);">
+              <tr>
+                <td style="background-color: ${headerBg}; color: ${headerTextColor}; padding: 26px 20px; text-align: center; border-bottom: 2px solid ${headerBorder};">
+                  ${headerIconBadge}
+                  <h2 style="margin: 0; font-size: 21px; font-weight: 800; color: ${headerTextColor}; letter-spacing: -0.025em;">${headerTitle}</h2>
+                  <p style="margin: 6px 0 0 0; font-size: 13px; color: ${headerSubColor}; font-weight: 600;">Property: ${safeCleanName}</p>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding: 20px 16px;">
+                  ${statusNote}
+                  ${summaryPillRow}
+
+                  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 16px;">
+                    <tr>
+                      <td style="padding: 10px 14px; font-size: 12px; color: #4B5563; text-align: left;">
+                        <div><strong>Rule Logic:</strong> ${hasGroups ? 'Per-Template Group Evaluation (1 Unified Report)' : `Match ${matchType === 'ALL' ? 'ALL conditions (AND)' : 'ANY condition (OR)'}`}</div>
+                        <div style="margin-top: 4px;"><strong>Default Period:</strong> ${safeDateLabel}</div>
+                        <div style="margin-top: 4px;"><strong>Dates Compared:</strong> ${safeComparedDates}</div>
+                        <div style="margin-top: 4px;"><strong>Schedule:</strong> ${safeScheduleLabel}</div>
+                      </td>
+                    </tr>
+                  </table>
+
+                  <div style="margin-top: 8px;">
+                    ${conditionCardsHtml}
+                  </div>
+
+                  <p style="margin: 24px 0 0 0; font-size: 11px; color: #94A3B8; text-align: center; line-height: 1.5;">
+                    Automated monitoring by <strong>GTMObserver</strong><br>
+                    Consolidated Telemetry &amp; Anomaly Report
+                  </p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  let subject: string;
+  if (isTriggered) {
+    if (cardsToRender.length > 1) {
+      subject = `GA4 Alert: ${cleanName} — ${cardsToRender.length} Issue(s) Triggered`;
+    } else if (matchType === 'ALL' && !hasGroups) {
+      subject = `GA4 Alert: ${cleanName} (All Conditions Triggered)`;
+    } else {
+      const topTrigger = cardsToRender[0] || evaluatedConditions[0];
+      let segStr = '';
+      const segParts: string[] = [];
+      if (topTrigger.source !== 'All' && topTrigger.medium !== 'All') {
+        segParts.push(`${topTrigger.source} / ${topTrigger.medium}`);
+      } else if (topTrigger.source !== 'All') {
+        segParts.push(topTrigger.source);
+      } else if (topTrigger.medium !== 'All') {
+        segParts.push(`Medium: ${topTrigger.medium}`);
+      }
+      if (topTrigger.device !== 'All') {
+        segParts.push(topTrigger.device);
+      }
+      if (segParts.length > 0) {
+        segStr = ` [${segParts.join(' • ')}]`;
+      }
+
+      if (topTrigger.conditionType === 'equals_zero') {
+        subject = `GA4 Alert: ${cleanName} — ${topTrigger.metric}${segStr} dropped to zero`;
+      } else if (topTrigger.conditionType === 'falls_under_value' || topTrigger.conditionType === 'exceeds_value') {
+        subject = `GA4 Alert: ${cleanName} — ${topTrigger.metric}${segStr} ${topTrigger.actionText} (${topTrigger.formattedCurrent})`;
+      } else {
+        subject = `GA4 Alert: ${cleanName} — ${topTrigger.metric}${segStr} ${topTrigger.actionText} ${Math.abs(topTrigger.percentChange).toFixed(1)}%`;
+      }
+    }
+  } else {
+    subject = `Health Check: ${cleanName} is Stable (${evaluatedConditions.length} OK)`;
+  }
+
+  return { subject, htmlBody };
 }
 
 export function formatCleanPropertyName(rawName?: string): string {

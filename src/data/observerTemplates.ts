@@ -15,6 +15,10 @@ export interface TemplateCondition {
   device: DeviceCategory;
   conditionType: ConditionOperator;
   thresholdPercentage: number;
+  groupId?: string;
+  groupName?: string;
+  groupMatchType?: 'ALL' | 'ANY';
+  comparisonPeriod?: string;
 }
 
 export interface IncidentTemplate {
@@ -545,3 +549,76 @@ export const INCIDENT_TEMPLATES: IncidentTemplate[] = [
     ]
   }
 ];
+
+export const RECOMMENDED_TEMPLATE_IDS: Record<string, string[]> = {
+  'Hospitality & Hotels': ['hospitality_booking_outage', 'hospitality_cross_domain_leak', 'hospitality_yoy_pace'],
+  hospitality: ['hospitality_booking_outage', 'hospitality_cross_domain_leak', 'hospitality_yoy_pace'],
+  'E-Commerce & Retail': ['ecommerce_crash', 'ecommerce_mom_trend', 'ecommerce_yoy_seasonal'],
+  ecommerce: ['ecommerce_crash', 'ecommerce_mom_trend', 'ecommerce_yoy_seasonal'],
+  'Lead Generation & B2B': ['form_failure', 'form_abandonment_spike', 'b2b_mom_pipeline'],
+  lead_gen: ['form_failure', 'form_abandonment_spike', 'b2b_mom_pipeline'],
+  saas: ['form_failure', 'form_abandonment_spike', 'b2b_mom_pipeline'],
+  'SEO & Content / Media': ['seo_organic_drop', 'content_pageview_engagement', 'viral_surge'],
+  content: ['seo_organic_drop', 'content_pageview_engagement', 'viral_surge'],
+  'Paid Acquisition (PPC)': ['paid_cpc_slump', 'paid_social_efficiency', 'form_failure'],
+  paid_media: ['paid_cpc_slump', 'paid_social_efficiency', 'form_failure'],
+  'Site Health, UX & Security': ['outage_zero', 'bot_surge', 'ux_mobile_bounce_spike'],
+  technical: ['outage_zero', 'bot_surge', 'ux_mobile_bounce_spike'],
+  All: ['outage_zero', 'form_failure', 'seo_organic_drop'],
+  general: ['outage_zero', 'form_failure', 'seo_organic_drop']
+};
+
+export function getCategoryForWebsiteType(websiteType?: string): string {
+  switch ((websiteType || '').toLowerCase().trim()) {
+    case 'hospitality':
+      return 'Hospitality & Hotels';
+    case 'ecommerce':
+      return 'E-Commerce & Retail';
+    case 'lead_gen':
+    case 'saas':
+      return 'Lead Generation & B2B';
+    case 'content':
+      return 'SEO & Content / Media';
+    case 'paid_media':
+      return 'Paid Acquisition (PPC)';
+    case 'technical':
+      return 'Site Health, UX & Security';
+    default:
+      return 'All';
+  }
+}
+
+export function getRecommendedTemplates(categoryOrWebsiteType: string): IncidentTemplate[] {
+  const key = (categoryOrWebsiteType || 'All').trim();
+  const ids =
+    RECOMMENDED_TEMPLATE_IDS[key] ||
+    RECOMMENDED_TEMPLATE_IDS[key.toLowerCase()] ||
+    RECOMMENDED_TEMPLATE_IDS.All;
+  return ids
+    .map(id => INCIDENT_TEMPLATES.find(t => t.id === id))
+    .filter((t): t is IncidentTemplate => Boolean(t));
+}
+
+export function buildMergedConditionsFromTemplates(templateIds: string[]): TemplateCondition[] {
+  const seenIds = new Set<string>();
+  const merged: TemplateCondition[] = [];
+
+  for (const id of templateIds) {
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    const tmpl = INCIDENT_TEMPLATES.find(t => t.id === id);
+    if (!tmpl) continue;
+
+    for (const cond of tmpl.conditions) {
+      merged.push({
+        ...cond,
+        groupId: tmpl.id,
+        groupName: tmpl.name,
+        groupMatchType: tmpl.matchType,
+        comparisonPeriod: tmpl.period
+      });
+    }
+  }
+
+  return merged;
+}

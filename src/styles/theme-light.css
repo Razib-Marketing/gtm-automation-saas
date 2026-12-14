@@ -2242,3 +2242,52 @@ html[data-theme="light"] .btn-modal-done,
 html[data-theme="light"] .btn-cookie-accept {
   color: #FFFFFF !important;
 }
+
+html[data-theme="light"] .template-recommended-banner {
+  background: linear-gradient(135deg, #E6F6F8 0%, #EEF2FF 100%) !important;
+  border-color: #8FD3DC !important;
+}
+
+html[data-theme="light"] .template-recommended-title {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .template-rec-btn {
+  background: #FFFFFF !important;
+  border-color: #007A87 !important;
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .template-rec-btn:hover {
+  background: #E6F6F8 !important;
+}
+
+html[data-theme="light"] .template-rec-chip {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #1E293B !important;
+}
+
+html[data-theme="light"] .template-rec-chip.active {
+  background: #E6F6F8 !important;
+  border-color: #007A87 !important;
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .template-badge-recommended {
+  background: #FFFBEB !important;
+  color: #B45309 !important;
+  border-color: #FCD34D !important;
+}
+
+html[data-theme="light"] .single-email-pill {
+  background: #ECFDF5 !important;
+  color: #065F46 !important;
+  border-color: #A7F3D0 !important;
+}
+
+html[data-theme="light"] .condition-group-pill {
+  background: #E6F6F8 !important;
+  color: #006E7A !important;
+  border-color: #8FD3DC !important;
+}

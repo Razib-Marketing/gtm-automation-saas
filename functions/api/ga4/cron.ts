@@ -4,18 +4,17 @@ import {
   ensureAlertsSchema,
   ensureProjectsSchema,
   isMonitorDue,
-  resolveDateRanges,
-  mapMetricName,
-  normalizeMetricValue,
-  getFilterKey,
-  buildReportBody,
+  fetchGa4MetricLookups,
   evaluateConditions,
+  buildGa4MonitorEmail,
   formatCleanPropertyName,
-  MonitorConditionInput
+  EvaluatedCondition,
+  MonitorConditionInput,
+  DateRangeSummary
 } from './_shared';
 import { renderPdfFromHtml, responseToBase64, sanitizeFilename } from '../_pdf';
 import { buildGa4AlertReportPdfHtml } from '../_pdfTemplates';
-import { escapeHtml, isValidGa4PropertyId, timingSafeEqualStr } from '../_security';
+import { isValidGa4PropertyId, timingSafeEqualStr } from '../_security';
 import { sendBrevoEmail } from '../_email';
 
 const MAX_BROWSER_CONCURRENCY = 3;
@@ -37,6 +36,27 @@ function createLimiter(maxConcurrency: number) {
       if (next) next();
     }
   };
+}
+
+interface EvaluatedMonitorResult {
+  monitor: any;
+  dueCheck: {
+    due: boolean;
+    reason?: string;
+    localDate: string;
+    targetTime: string;
+    timeZone: string;
+    frequency: string;
+  };
+  cleanName: string;
+  matchType: 'ALL' | 'ANY';
+  primaryDateInfo: DateRangeSummary;
+  comparedDatesLabel: string;
+  scheduleLabel: string;
+  evaluatedConditions: EvaluatedCondition[];
+  triggeredAlertConditions: EvaluatedCondition[];
+  isTriggered: boolean;
+  recipients: string[];
 }
 
 export async function onRequestGet(context: any) {
@@ -95,6 +115,7 @@ export async function onRequestGet(context: any) {
     ).all();
 
     const logs: string[] = [];
+    const evaluatedResults: EvaluatedMonitorResult[] = [];
 
     const processMonitor = async (monitor: any) => {
       try {
@@ -143,10 +164,7 @@ export async function onRequestGet(context: any) {
           return;
         }
 
-        // 3. Configure Exact Timezone-Aware Date Windows (Daily / WoW / MoM / YoY)
-        const dateInfo = resolveDateRanges(monitor.comparison_period || 'yesterday_vs_last_week', dueCheck.timeZone, nowUtc);
-
-        // Parse monitor conditions
+        // 3. Parse monitor conditions
         let parsedConditions: MonitorConditionInput[] = [];
         if (monitor.conditions) {
           try {
@@ -166,19 +184,7 @@ export async function onRequestGet(context: any) {
           ];
         }
         const matchType: 'ALL' | 'ANY' = monitor.match_type === 'ALL' ? 'ALL' : 'ANY';
-
-        // Group conditions by source, medium, and device filters
-        const groups: Record<string, { source: string; medium: string; device: string; metrics: Set<string> }> = {};
-        for (const cond of parsedConditions) {
-          const key = getFilterKey(cond);
-          const s = cond.source && cond.source !== 'all' && cond.source !== 'All' ? cond.source.trim() : '';
-          const m = cond.medium && cond.medium !== 'all' && cond.medium !== 'All' ? cond.medium.trim() : '';
-          const d = cond.device && cond.device !== 'all' && cond.device !== 'All' ? cond.device.trim() : '';
-          if (!groups[key]) {
-            groups[key] = { source: s, medium: m, device: d, metrics: new Set() };
-          }
-          groups[key].metrics.add(mapMetricName(cond.metric));
-        }
+        const defaultPeriod = monitor.comparison_period || 'yesterday_vs_last_week';
 
         if (!isValidGa4PropertyId(monitor.property_id)) {
           logs.push(`Skipped ${monitor.id}: invalid property_id format`);
@@ -189,352 +195,259 @@ export async function onRequestGet(context: any) {
           ? rawPropId
           : `properties/${rawPropId}`;
 
-        // Query Current & Previous Windows for each dimension filter group
-        const currentValLookup: Record<string, Record<string, number>> = {};
-        const pastValLookup: Record<string, Record<string, number>> = {};
-        let fetchFailed = false;
+        // 4. Query GA4 (supports mixed periods + filters cleanly)
+        const lookupRes = await fetchGa4MetricLookups({
+          accessToken,
+          propertyId,
+          parsedConditions,
+          defaultPeriod,
+          timeZone: dueCheck.timeZone,
+          nowUtc
+        });
 
-        for (const key of Object.keys(groups)) {
-          const group = groups[key];
-          const metricList = Array.from(group.metrics);
+        if (!('currentValLookup' in lookupRes)) {
+          logs.push(`GA4 API error on monitor ${monitor.id}: ${lookupRes.error}`);
+          return;
+        }
 
-          const [currentRes, prevRes] = await Promise.all([
-            fetch(`https://analyticsdata.googleapis.com/v1beta/${propertyId}:runReport`, {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${accessToken}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify(buildReportBody(dateInfo.currentRange, metricList, group.source, group.medium, group.device))
-            }),
-            fetch(`https://analyticsdata.googleapis.com/v1beta/${propertyId}:runReport`, {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${accessToken}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify(buildReportBody(dateInfo.previousRange, metricList, group.source, group.medium, group.device))
-            })
-          ]);
+        // 5. Evaluate all conditions & per-group compound logic
+        const { evaluatedConditions, triggeredAlertConditions, isTriggered } = evaluateConditions(
+          parsedConditions,
+          lookupRes.currentValLookup,
+          lookupRes.pastValLookup,
+          matchType,
+          defaultPeriod,
+          lookupRes.dateInfoByPeriod
+        );
 
-          const currentReport: any = await currentRes.json();
-          const prevReport: any = await prevRes.json();
+        await env.DB.prepare(
+          'UPDATE ga4_monitors SET last_checked_at = CURRENT_TIMESTAMP, last_run_local_date = ? WHERE id = ?'
+        ).bind(dueCheck.localDate, monitor.id).run();
 
-          if (!currentRes.ok || !prevRes.ok) {
-            logs.push(`GA4 API error on monitor ${monitor.id}: ${currentReport?.error?.message || prevReport?.error?.message || 'HTTP failure'}`);
-            fetchFailed = true;
-            break;
+        const rawEmails = monitor.alert_email
+          ? monitor.alert_email.split(/[,;\s]+/).map((e: string) => e.trim()).filter((e: string) => e.length > 0 && e.includes('@'))
+          : [];
+        const recipients = rawEmails.length > 0 ? rawEmails : (monitor.alert_email ? [String(monitor.alert_email).trim()] : []);
+
+        const primaryDateInfo = lookupRes.primaryDateInfo;
+        const cleanName = formatCleanPropertyName(monitor.property_name);
+        const comparedDatesLabel = `${primaryDateInfo.currentRange.startDate} to ${primaryDateInfo.currentRange.endDate} vs ${primaryDateInfo.previousRange.startDate} to ${primaryDateInfo.previousRange.endDate}`;
+        const scheduleLabel = `${dueCheck.frequency.charAt(0).toUpperCase() + dueCheck.frequency.slice(1)} at ${dueCheck.targetTime} (${dueCheck.timeZone})`;
+
+        evaluatedResults.push({
+          monitor,
+          dueCheck,
+          cleanName,
+          matchType,
+          primaryDateInfo,
+          comparedDatesLabel,
+          scheduleLabel,
+          evaluatedConditions,
+          triggeredAlertConditions,
+          isTriggered,
+          recipients
+        });
+      } catch (err: any) {
+        logs.push(`Error checking monitor ${monitor.id}: ${err.message}`);
+      }
+    };
+
+    await Promise.all((monitors || []).map((monitor: any) => limitMonitor(() => processMonitor(monitor))));
+
+    // Consolidate evaluated monitors into ONE email per property scope & shared recipient set
+    const scopeMap = new Map<string, EvaluatedMonitorResult[]>();
+    for (const res of evaluatedResults) {
+      const scopeKey = `${res.monitor.project_id || res.monitor.user_id}:::${res.monitor.property_id}`;
+      const list = scopeMap.get(scopeKey) || [];
+      list.push(res);
+      scopeMap.set(scopeKey, list);
+    }
+
+    const loggedMonitors = new Set<string>();
+
+    for (const scopeItems of scopeMap.values()) {
+      const recipientOriginalCasing = new Map<string, string>();
+      const recipientItemsMap = new Map<string, EvaluatedMonitorResult[]>();
+
+      for (const item of scopeItems) {
+        for (const r of item.recipients) {
+          const rLow = r.toLowerCase();
+          if (!recipientOriginalCasing.has(rLow)) {
+            recipientOriginalCasing.set(rLow, r);
           }
+          const arr = recipientItemsMap.get(rLow) || [];
+          arr.push(item);
+          recipientItemsMap.set(rLow, arr);
+        }
+      }
 
-          currentValLookup[key] = {};
-          pastValLookup[key] = {};
+      // Group recipients sharing the exact same monitor ID signature into one consolidated dispatch
+      const batchMap = new Map<string, { recipients: string[]; items: EvaluatedMonitorResult[] }>();
+      for (const [rLow, rItems] of recipientItemsMap.entries()) {
+        const sig = rItems.map(x => String(x.monitor.id)).sort().join('|');
+        const existingBatch = batchMap.get(sig);
+        const origEmail = recipientOriginalCasing.get(rLow) || rLow;
+        if (existingBatch) {
+          existingBatch.recipients.push(origEmail);
+        } else {
+          batchMap.set(sig, { recipients: [origEmail], items: rItems });
+        }
+      }
 
-          if (currentReport.metricHeaders && currentReport.rows?.[0]?.metricValues) {
-            currentReport.metricHeaders.forEach((header: any, index: number) => {
-              const rawVal = parseFloat(currentReport.rows[0].metricValues[index]?.value || '0');
-              currentValLookup[key][header.name] = normalizeMetricValue(header.name, rawVal);
+      for (const batch of batchMap.values()) {
+        const anyTriggered = batch.items.some(item => item.isTriggered);
+        const primaryItem = batch.items[0];
+        if (!primaryItem) continue;
+
+        if (!anyTriggered) {
+          logs.push(
+            `Checked ${batch.items.map(i => i.monitor.id).join(',')} (${primaryItem.cleanName}): stable [${primaryItem.dueCheck.targetTime} ${primaryItem.dueCheck.timeZone}]`
+          );
+          continue;
+        }
+
+        // Combine ONLY triggered conditions across firing monitors/groups in this batch (omit OK conditions)
+        const combinedConditions: EvaluatedCondition[] = [];
+        batch.items.forEach((item, idx) => {
+          if (!item.isTriggered || item.triggeredAlertConditions.length === 0) return;
+          const fallbackGroup =
+            batch.items.length > 1
+              ? `Monitor #${idx + 1} (${item.primaryDateInfo.label})`
+              : undefined;
+          for (const cond of item.triggeredAlertConditions) {
+            combinedConditions.push({
+              ...cond,
+              ...(cond.groupName ? {} : fallbackGroup ? { groupName: fallbackGroup } : {})
             });
           }
+        });
 
-          if (prevReport.metricHeaders && prevReport.rows?.[0]?.metricValues) {
-            prevReport.metricHeaders.forEach((header: any, index: number) => {
-              const rawVal = parseFloat(prevReport.rows[0].metricValues[index]?.value || '0');
-              pastValLookup[key][header.name] = normalizeMetricValue(header.name, rawVal);
+        if (combinedConditions.length === 0) {
+          continue;
+        }
+
+        const { subject, htmlBody } = buildGa4MonitorEmail({
+          cleanName: primaryItem.cleanName,
+          isTriggered: true,
+          isManual: false,
+          matchType: primaryItem.matchType,
+          comparisonLabel: primaryItem.primaryDateInfo.label,
+          comparedDatesLabel: primaryItem.comparedDatesLabel,
+          scheduleLabel: primaryItem.scheduleLabel,
+          evaluatedConditions: combinedConditions,
+          combinedRuleCount: batch.items.length
+        });
+
+        const recipients = batch.recipients;
+        let emailSent = false;
+        const brevoApiKey = env.BREVO_API_KEY;
+        let pdfAttachments: Array<{ filename: string; content: string }> | undefined;
+
+        if (brevoApiKey && attachPdf && env.BROWSER && recipients.length > 0) {
+          try {
+            pdfAttachments = await limitBrowser(async () => {
+              const pdfHtml = buildGa4AlertReportPdfHtml({
+                propertyName: primaryItem.cleanName,
+                isTriggered: true,
+                matchType: primaryItem.matchType,
+                comparisonLabel: primaryItem.primaryDateInfo.label,
+                comparedDatesLabel: primaryItem.comparedDatesLabel,
+                scheduleLabel: primaryItem.scheduleLabel,
+                conditions: combinedConditions
+              });
+              const pdfRes = await renderPdfFromHtml(env.BROWSER, {
+                title: `GA4 Anomaly Alert: ${primaryItem.cleanName}`,
+                subtitle: `${batch.items.length > 1 ? `Consolidated (${batch.items.length} monitors)` : `Match ${primaryItem.matchType}`} • ${primaryItem.primaryDateInfo.label}`,
+                bodyHtml: pdfHtml
+              });
+              const base64Pdf = await responseToBase64(pdfRes);
+              return [
+                {
+                  filename: `ga4-alert-${sanitizeFilename(primaryItem.cleanName, 'report')}.pdf`,
+                  content: base64Pdf
+                }
+              ];
             });
+          } catch (pdfErr: any) {
+            console.error('Cron PDF generation failed (continuing with HTML email):', pdfErr?.message || pdfErr);
           }
         }
 
-        if (fetchFailed) return;
+        // 1. Try Brevo
+        if (brevoApiKey && recipients.length > 0) {
+          try {
+            const brevoRes = await sendBrevoEmail(env, {
+              fromEmail: 'alerts@gtmobserver.com',
+              fromName: 'GTMObserver',
+              to: recipients,
+              subject,
+              html: htmlBody,
+              ...(pdfAttachments ? { attachments: pdfAttachments } : {})
+            });
+            if (brevoRes.ok) {
+              emailSent = true;
+            } else if (recipients.length > 1) {
+              for (const r of recipients) {
+                const sRes = await sendBrevoEmail(env, {
+                  fromEmail: 'alerts@gtmobserver.com',
+                  fromName: 'GTMObserver',
+                  to: [r],
+                  subject,
+                  html: htmlBody,
+                  ...(pdfAttachments ? { attachments: pdfAttachments } : {})
+                });
+                if (sRes.ok) emailSent = true;
+              }
+            }
+          } catch (_) {}
+        }
 
-        // Evaluate all conditions & compound logic
-        const { evaluatedConditions, isTriggered } = evaluateConditions(
-          parsedConditions,
-          currentValLookup,
-          pastValLookup,
-          matchType
+        // 2. Try Cloudflare Email Service binding if available
+        if (!emailSent && recipients.length > 0 && env.EMAIL && typeof env.EMAIL.send === 'function') {
+          try {
+            for (const r of recipients) {
+              await env.EMAIL.send({
+                to: r,
+                from: { email: 'alerts@gtm-automation-saas.ovi-e69.workers.dev', name: 'GTMObserver' },
+                subject: subject,
+                html: htmlBody,
+                text: `GA4 Alert: ${primaryItem.cleanName}`
+              });
+            }
+            emailSent = true;
+          } catch (_) {}
+        }
+
+        // 3. Cloudflare MailChannels outbound relay (fallback)
+        if (!emailSent && recipients.length > 0) {
+          try {
+            const mcRes = await fetch('https://api.mailchannels.net/tx/v1/send', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                personalizations: [{ to: recipients.map((r: string) => ({ email: r })) }],
+                from: { email: 'alerts@gtm-automation-saas.ovi-e69.workers.dev', name: 'GTMObserver' },
+                subject: subject,
+                content: [
+                  { type: 'text/html', value: htmlBody },
+                  { type: 'text/plain', value: `GA4 Alert: ${primaryItem.cleanName}` }
+                ]
+              })
+            });
+            if (mcRes.ok) emailSent = true;
+          } catch (_) {}
+        }
+
+        logs.push(
+          `Alerted ${recipients.join(', ')} in 1 consolidated email for ${primaryItem.cleanName} (${batch.items.length} monitor(s), ${combinedConditions.length} condition(s))`
         );
 
-        if (isTriggered) {
-          const triggeredConditions = evaluatedConditions.filter(c => c.isTriggered);
-          const cleanName = formatCleanPropertyName(monitor.property_name);
-
-          const comparedDatesLabel = `${dateInfo.currentRange.startDate} to ${dateInfo.currentRange.endDate} vs ${dateInfo.previousRange.startDate} to ${dateInfo.previousRange.endDate}`;
-          const scheduleLabel = `${dueCheck.frequency.charAt(0).toUpperCase() + dueCheck.frequency.slice(1)} at ${dueCheck.targetTime} (${dueCheck.timeZone})`;
-
-          const safeCleanName = escapeHtml(cleanName);
-          const safeDateLabel = escapeHtml(dateInfo.label);
-          const safeComparedDates = escapeHtml(comparedDatesLabel);
-          const safeScheduleLabel = escapeHtml(scheduleLabel);
-
-          const conditionCardsHtml = evaluatedConditions.map(c => {
-            const isNegative = c.percentChange < 0;
-            const changeColor = isNegative ? '#DC2626' : '#0284C7';
-            const changeBg = isNegative ? '#FEF2F2' : '#F0F9FF';
-            const changeBorder = isNegative ? '#FCA5A5' : '#BAE6FD';
-            const cardAccent = c.isTriggered ? '#DC2626' : '#00F0FF';
-
-            const statusBadge = c.isTriggered
-              ? '<span style="display: inline-block; background-color: #FEF2F2; color: #DC2626; border: 1px solid #FCA5A5; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;">⚠ TRIGGERED</span>'
-              : '<span style="display: inline-block; background-color: #0B0F19; color: #00F0FF; border: 1px solid #00F0FF; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;">✔ OK</span>';
-
-            let segmentText = 'All Traffic';
-            if (c.source !== 'All' && c.medium !== 'All') {
-              segmentText = `${c.source} / ${c.medium}`;
-            } else if (c.source !== 'All') {
-              segmentText = c.source;
-            } else if (c.medium !== 'All') {
-              segmentText = `Medium: ${c.medium}`;
-            }
-            if (c.device !== 'All') {
-              segmentText += ` • ${c.device.charAt(0).toUpperCase() + c.device.slice(1)}`;
-            }
-
-            return `
-              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: separate; border-spacing: 0; width: 100%; margin-bottom: 12px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid ${cardAccent}; border-radius: 8px;">
-                <tr>
-                  <td style="padding: 12px 14px;">
-                    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; width: 100%;">
-                      <tr>
-                        <td style="vertical-align: middle; text-align: left;">
-                          <div style="font-size: 15px; font-weight: 700; color: #0F172A; text-transform: capitalize;">
-                            ${escapeHtml(c.metric)}
-                          </div>
-                          <div style="font-size: 11px; color: #64748B; margin-top: 2px;">
-                            Segment: <strong style="color: #475569;">${escapeHtml(segmentText)}</strong>
-                          </div>
-                        </td>
-                        <td style="vertical-align: middle; text-align: right; white-space: nowrap;">
-                          ${statusBadge}
-                        </td>
-                      </tr>
-                    </table>
-
-                    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; width: 100%; margin-top: 10px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 6px;">
-                      <tr>
-                        <td style="padding: 9px 12px; text-align: left; vertical-align: middle;">
-                          <div style="font-size: 11px; color: #64748B; text-transform: uppercase; font-weight: 600; letter-spacing: 0.03em;">
-                            Baseline: <strong style="color: #334155;">${escapeHtml(c.formattedPast)}</strong>
-                            <span style="color: #94A3B8; margin: 0 4px;">→</span>
-                            Current: <strong style="color: #0F172A;">${escapeHtml(c.formattedCurrent)}</strong>
-                          </div>
-                          <div style="font-size: 11px; color: #94A3B8; margin-top: 3px;">
-                            Rule: <span style="color: #64748B;">${escapeHtml(c.operatorLabel)}</span>
-                          </div>
-                        </td>
-                        <td style="padding: 9px 12px; text-align: right; vertical-align: middle; white-space: nowrap;">
-                          <span style="display: inline-block; font-size: 13px; font-weight: 800; color: ${changeColor}; background-color: ${changeBg}; border: 1px solid ${changeBorder}; padding: 3px 9px; border-radius: 5px;">
-                            ${c.percentChange > 0 ? '+' : ''}${c.percentChange.toFixed(1)}%
-                          </span>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            `;
-          }).join('');
-
-          const htmlBody = `
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1.0">
-              <style>
-                title, style { display: none !important; }
-              </style>
-            </head>
-            <body style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
-              <div style="display: none; max-height: 0px; overflow: hidden; mso-hide: all; font-size: 0px; line-height: 0px; max-width: 0px; opacity: 0;">
-                GA4 Anomaly Alert for ${safeCleanName}
-              </div>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F1F5F9; margin: 0; padding: 20px 10px; width: 100%;">
-                <tr>
-                  <td align="center">
-                    <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 580px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.06);">
-                      <tr>
-                        <td style="background-color: #DC2626; color: #FFFFFF; padding: 26px 20px; text-align: center; border-bottom: 2px solid #B91C1C;">
-                          <div style="margin-bottom: 12px;">
-                            <span style="display: inline-block; width: 46px; height: 46px; line-height: 46px; border-radius: 50%; background: #991B1B; color: #FFFFFF; font-size: 22px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.25);">⚠</span>
-                          </div>
-                          <h2 style="margin: 0; font-size: 21px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.025em;">GA4 Anomaly Detected</h2>
-                          <p style="margin: 6px 0 0 0; font-size: 13px; color: rgba(255,255,255,0.9); font-weight: 600;">Property: ${safeCleanName}</p>
-                        </td>
-                      </tr>
-
-                      <tr>
-                        <td style="padding: 20px 16px;">
-                          <p style="font-size: 15px; color: #1F2937; margin: 0 0 16px 0; line-height: 1.5;">
-                            Your Observer monitor for <strong>${safeCleanName}</strong> triggered an anomaly alert based on your rule criteria (Match <strong>${matchType}</strong>).
-                          </p>
-
-                          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 16px;">
-                            <tr>
-                              <td style="padding: 10px 14px; font-size: 12px; color: #4B5563; text-align: left;">
-                                <div><strong>Rule Logic:</strong> Match ${matchType === 'ALL' ? 'ALL conditions (AND)' : 'ANY condition (OR)'}</div>
-                                <div style="margin-top: 4px;"><strong>Comparison Period:</strong> ${safeDateLabel}</div>
-                                <div style="margin-top: 4px;"><strong>Dates Compared:</strong> ${safeComparedDates}</div>
-                                <div style="margin-top: 4px;"><strong>Schedule:</strong> ${safeScheduleLabel}</div>
-                              </td>
-                            </tr>
-                          </table>
-
-                          <div style="margin-top: 8px;">
-                            ${conditionCardsHtml}
-                          </div>
-
-                          <p style="margin: 24px 0 0 0; font-size: 11px; color: #94A3B8; text-align: center; line-height: 1.5;">
-                            Automated monitoring by <strong>GTMObserver</strong><br>
-                            Real-time Anomaly Observer
-                          </p>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </body>
-            </html>
-          `;
-
-          let subject = '';
-          if (matchType === 'ALL') {
-            subject = `GA4 Alert: ${cleanName} (All Conditions Triggered)`;
-          } else {
-            const topTrigger = triggeredConditions[0] || evaluatedConditions[0];
-            let segStr = '';
-            const segParts: string[] = [];
-            if (topTrigger.source !== 'All' && topTrigger.medium !== 'All') {
-              segParts.push(`${topTrigger.source} / ${topTrigger.medium}`);
-            } else if (topTrigger.source !== 'All') {
-              segParts.push(topTrigger.source);
-            } else if (topTrigger.medium !== 'All') {
-              segParts.push(`Medium: ${topTrigger.medium}`);
-            }
-            if (topTrigger.device !== 'All') {
-              segParts.push(topTrigger.device);
-            }
-            if (segParts.length > 0) {
-              segStr = ` [${segParts.join(' • ')}]`;
-            }
-
-            if (topTrigger.conditionType === 'equals_zero') {
-              subject = `GA4 Alert: ${cleanName} — ${topTrigger.metric}${segStr} dropped to zero`;
-            } else if (topTrigger.conditionType === 'falls_under_value' || topTrigger.conditionType === 'exceeds_value') {
-              subject = `GA4 Alert: ${cleanName} — ${topTrigger.metric}${segStr} ${topTrigger.actionText} (${topTrigger.formattedCurrent})`;
-            } else {
-              subject = `GA4 Alert: ${cleanName} — ${topTrigger.metric}${segStr} ${topTrigger.actionText} ${Math.abs(topTrigger.percentChange).toFixed(1)}%`;
-            }
-          }
-
-          const alertEmails = monitor.alert_email
-            ? monitor.alert_email.split(/[,;\s]+/).map((e: string) => e.trim()).filter((e: string) => e.length > 0 && e.includes('@'))
-            : [];
-          const recipients = alertEmails.length > 0 ? alertEmails : [monitor.alert_email.trim()];
-
-          let emailSent = false;
-          const brevoApiKey = env.BREVO_API_KEY;
-          let pdfAttachments: Array<{ filename: string; content: string }> | undefined;
-
-          if (brevoApiKey && attachPdf && env.BROWSER) {
-            try {
-              pdfAttachments = await limitBrowser(async () => {
-                const pdfHtml = buildGa4AlertReportPdfHtml({
-                  propertyName: cleanName,
-                  isTriggered: true,
-                  matchType,
-                  comparisonLabel: dateInfo.label,
-                  comparedDatesLabel,
-                  scheduleLabel,
-                  conditions: evaluatedConditions
-                });
-                const pdfRes = await renderPdfFromHtml(env.BROWSER, {
-                  title: `GA4 Anomaly Alert: ${cleanName}`,
-                  subtitle: `Match ${matchType} • ${dateInfo.label}`,
-                  bodyHtml: pdfHtml
-                });
-                const base64Pdf = await responseToBase64(pdfRes);
-                return [
-                  {
-                    filename: `ga4-alert-${sanitizeFilename(cleanName, 'report')}.pdf`,
-                    content: base64Pdf
-                  }
-                ];
-              });
-            } catch (pdfErr: any) {
-              console.error('Cron PDF generation failed (continuing with HTML email):', pdfErr?.message || pdfErr);
-            }
-          }
-
-          // 1. Try Brevo
-          if (brevoApiKey) {
-            try {
-              const brevoRes = await sendBrevoEmail(env, {
-                fromEmail: 'alerts@gtmobserver.com',
-                fromName: 'GTMObserver',
-                to: recipients,
-                subject,
-                html: htmlBody,
-                ...(pdfAttachments ? { attachments: pdfAttachments } : {})
-              });
-              if (brevoRes.ok) {
-                emailSent = true;
-              } else if (recipients.length > 1) {
-                for (const r of recipients) {
-                  const sRes = await sendBrevoEmail(env, {
-                    fromEmail: 'alerts@gtmobserver.com',
-                    fromName: 'GTMObserver',
-                    to: [r],
-                    subject,
-                    html: htmlBody,
-                    ...(pdfAttachments ? { attachments: pdfAttachments } : {})
-                  });
-                  if (sRes.ok) emailSent = true;
-                }
-              }
-            } catch (_) {}
-          }
-
-          // 2. Try Cloudflare Email Service binding if available
-          if (!emailSent && env.EMAIL && typeof env.EMAIL.send === 'function') {
-            try {
-              for (const r of recipients) {
-                await env.EMAIL.send({
-                  to: r,
-                  from: { email: 'alerts@gtm-automation-saas.ovi-e69.workers.dev', name: 'GTMObserver' },
-                  subject: subject,
-                  html: htmlBody,
-                  text: `GA4 Alert: ${monitor.property_name}`
-                });
-              }
-              emailSent = true;
-            } catch (_) {}
-          }
-
-          // 3. Cloudflare MailChannels outbound relay (fallback)
-          if (!emailSent) {
-            try {
-              const mcRes = await fetch('https://api.mailchannels.net/tx/v1/send', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  personalizations: [{ to: recipients.map((r: string) => ({ email: r })) }],
-                  from: { email: 'alerts@gtm-automation-saas.ovi-e69.workers.dev', name: 'GTMObserver' },
-                  subject: subject,
-                  content: [
-                    { type: 'text/html', value: htmlBody },
-                    { type: 'text/plain', value: `GA4 Alert: ${monitor.property_name}` }
-                  ]
-                })
-              });
-              if (mcRes.ok) emailSent = true;
-            } catch (_) {}
-          }
-
-          logs.push(`Alerted ${recipients.join(', ')} for ${monitor.property_name} [${dueCheck.targetTime} ${dueCheck.timeZone}]`);
-
-          // Log each triggered condition to Database
-          for (const cond of triggeredConditions) {
+        // Log each triggered condition to Database once per triggered monitor
+        for (const item of batch.items) {
+          if (!item.isTriggered || loggedMonitors.has(item.monitor.id)) continue;
+          loggedMonitors.add(item.monitor.id);
+          const triggeredConds = item.evaluatedConditions.filter(c => c.isTriggered);
+          for (const cond of triggeredConds) {
             const alertId = 'alt_' + Date.now() + Math.random().toString(36).substring(2, 9);
             let metricDisplay = cond.metric;
             const segParts: string[] = [];
@@ -558,34 +471,24 @@ export async function onRequestGet(context: any) {
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'automated', 'anomaly', ?)`
               ).bind(
                 alertId,
-                monitor.id,
-                monitor.user_id,
-                monitor.project_id || null,
-                monitor.property_name,
+                item.monitor.id,
+                item.monitor.user_id,
+                item.monitor.project_id || null,
+                item.monitor.property_name,
                 metricDisplay,
                 cond.conditionType,
                 cond.percentChange,
-                recipients.join(', ')
+                item.recipients.join(', ')
               ).run();
             } catch (_) {
               await env.DB.prepare(
                 'INSERT INTO ga4_alerts (id, monitor_id, user_id, property_name, metric, condition_type, percent_change) VALUES (?, ?, ?, ?, ?, ?, ?)'
-              ).bind(alertId, monitor.id, monitor.user_id, monitor.property_name, metricDisplay, cond.conditionType, cond.percentChange).run();
+              ).bind(alertId, item.monitor.id, item.monitor.user_id, item.monitor.property_name, metricDisplay, cond.conditionType, cond.percentChange).run();
             }
           }
-        } else {
-          logs.push(`Checked ${monitor.id} (${monitor.property_name}): stable [${dueCheck.targetTime} ${dueCheck.timeZone}]`);
         }
-
-        await env.DB.prepare(
-          'UPDATE ga4_monitors SET last_checked_at = CURRENT_TIMESTAMP, last_run_local_date = ? WHERE id = ?'
-        ).bind(dueCheck.localDate, monitor.id).run();
-      } catch (err: any) {
-        logs.push(`Error checking monitor ${monitor.id}: ${err.message}`);
       }
-    };
-
-    await Promise.all((monitors || []).map((monitor: any) => limitMonitor(() => processMonitor(monitor))));
+    }
 
     return new Response(JSON.stringify({ status: 'ok', logs }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } catch (e: any) {

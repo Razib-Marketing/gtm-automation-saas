@@ -422,6 +422,7 @@ export function buildGa4AlertReportPdfHtml(params: Ga4AlertReportPdfParams): str
         <tr>
           <td style="width:24px;font-weight:700;color:#64748B;">${idx + 1}</td>
           <td>
+            ${c.groupName || c.comparisonLabel ? `<div style="font-size:8.5px;font-weight:700;color:#007A87;text-transform:uppercase;margin-bottom:2px;">${escapeHtml([c.groupName, c.comparisonLabel].filter(Boolean).join(' • '))}</div>` : ''}
             <div style="font-weight:700;color:#0F172A;text-transform:capitalize;">${escapeHtml(c.metric)}</div>
             <div style="font-size:9px;color:#64748B;">${escapeHtml(segmentText)}</div>
           </td>

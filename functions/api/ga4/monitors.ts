@@ -202,13 +202,24 @@ export async function onRequest(context: any) {
         const cType = c.conditionType || c.condition_type || 'drops_below';
         const rawThresh = c.thresholdPercentage ?? c.threshold_percentage ?? 0;
         const parsedThresh = cType === 'equals_zero' ? 0 : parseFloat(String(rawThresh));
+        const groupId = typeof c.groupId === 'string' && c.groupId.trim() ? c.groupId.trim() : undefined;
+        const groupName = typeof c.groupName === 'string' && c.groupName.trim() ? c.groupName.trim() : undefined;
+        const groupMatchType = c.groupMatchType === 'ALL' ? 'ALL' : c.groupMatchType === 'ANY' ? 'ANY' : undefined;
+        const comparisonPeriod =
+          typeof c.comparisonPeriod === 'string' && c.comparisonPeriod.trim()
+            ? c.comparisonPeriod.trim()
+            : undefined;
         return {
           metric: c.metric || 'sessions',
           source: c.source || 'all',
           medium: c.medium || 'all',
           device: c.device || 'all',
           conditionType: cType,
-          thresholdPercentage: Number.isFinite(parsedThresh) ? parsedThresh : 0
+          thresholdPercentage: Number.isFinite(parsedThresh) ? parsedThresh : 0,
+          ...(groupId ? { groupId } : {}),
+          ...(groupName ? { groupName } : {}),
+          ...(groupMatchType ? { groupMatchType } : {}),
+          ...(comparisonPeriod ? { comparisonPeriod } : {})
         };
       });
 
