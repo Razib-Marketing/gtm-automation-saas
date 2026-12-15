@@ -9,6 +9,7 @@ import {
   isLocalhost,
   getSandboxState,
   getEnrichedSandboxProjects,
+  updateSandboxOrganization,
   deleteSandboxOrganization,
   SANDBOX_EVENT
 } from '../utils/localDemoStore';
@@ -47,6 +48,10 @@ interface WorkspaceContextValue {
   refreshWorkspace: () => Promise<void>;
   syncClerkOrganization: (targetClerkOrgId: string | null) => Promise<void>;
   acceptClerkInvitation: (invitationId: string) => Promise<{ ok: boolean; orgPath?: string; error?: string }>;
+  updateOrganization: (
+    org: Organization,
+    updates: { name: string; description?: string | null }
+  ) => Promise<{ ok: boolean; error?: string }>;
   removeOrganization: (org: Organization) => Promise<{ ok: boolean; error?: string }>;
   getProjectById: (id?: string) => Project | undefined;
   getOrganizationById: (id?: string) => Organization | undefined;
@@ -76,6 +81,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   refreshWorkspace: async () => {},
   syncClerkOrganization: async () => {},
   acceptClerkInvitation: async () => ({ ok: false }),
+  updateOrganization: async () => ({ ok: false }),
   removeOrganization: async () => ({ ok: false }),
   getProjectById: () => undefined,
   getOrganizationById: () => undefined
@@ -454,6 +460,62 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [isSandboxMode, userInvitations, userMemberships, setActive, loadWorkspace, getToken]
   );
 
+  const updateOrganization = useCallback(
+    async (
+      org: Organization,
+      updates: { name: string; description?: string | null }
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const nextName = updates.name.trim();
+      if (!nextName) {
+        return { ok: false, error: 'Organization name is required.' };
+      }
+
+      if (isSandboxMode) {
+        updateSandboxOrganization(org.id, { name: nextName, description: updates.description ?? null });
+        await loadWorkspace();
+        return { ok: true };
+      }
+
+      try {
+        const token = await getToken();
+        if (!token) {
+          return { ok: false, error: 'Authentication session missing. Please sign in again.' };
+        }
+
+        const res = await fetch('/api/organizations', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            action: 'update',
+            id: org.id,
+            name: nextName,
+            description: updates.description ?? null
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Failed to update organization.' };
+        }
+
+        if (userMemberships.revalidate) {
+          try {
+            await userMemberships.revalidate();
+          } catch (_) {}
+        }
+
+        await loadWorkspace();
+        return { ok: true };
+      } catch (err: any) {
+        return { ok: false, error: err?.message || 'Failed to update organization.' };
+      }
+    },
+    [isSandboxMode, getToken, userMemberships, loadWorkspace]
+  );
+
   const removeOrganization = useCallback(
     async (org: Organization): Promise<{ ok: boolean; error?: string }> => {
       if (isSandboxMode) {
@@ -539,6 +601,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refreshWorkspace: loadWorkspace,
         syncClerkOrganization,
         acceptClerkInvitation,
+        updateOrganization,
         removeOrganization,
         getProjectById,
         getOrganizationById

@@ -16,10 +16,12 @@ import {
   UserPlus,
   FolderKanban,
   KeyRound,
-  Mail
+  Mail,
+  Pencil
 } from 'lucide-react';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { PageTransition } from '../components/ui/PageTransition';
+import { EditOrganizationModal } from '../components/ui/EditOrganizationModal';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
   inviteMemberViaClerk,
@@ -48,7 +50,7 @@ export const AccessDashboard: React.FC<{ scopedOrg?: Organization }> = ({ scoped
   const { openCreateOrganization } = clerk;
   const { userMemberships } = useOrganizationList({ userMemberships: { infinite: true } });
   const { user } = useUser();
-  const { projects, organizations, isSandboxMode, refreshWorkspace, removeOrganization } = useWorkspace();
+  const { projects, organizations, isSandboxMode, refreshWorkspace, updateOrganization, removeOrganization } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState<'organizations' | 'universal'>('organizations');
   const [grants, setGrants] = useState<ProjectAccessGrant[]>([]);
@@ -67,6 +69,7 @@ export const AccessDashboard: React.FC<{ scopedOrg?: Organization }> = ({ scoped
 
   // Organization management state
   const [selectedOrgId, setSelectedOrgId] = useState<string>(scopedOrg ? scopedOrg.id : '');
+  const [orgToEdit, setOrgToEdit] = useState<Organization | null>(null);
   const [deletingOrgId, setDeletingOrgId] = useState<string | null>(null);
   const [orgMemberEmail, setOrgMemberEmail] = useState('');
   const [orgMemberRole, setOrgMemberRole] = useState<AccessRole>('editor');
@@ -935,22 +938,35 @@ export const AccessDashboard: React.FC<{ scopedOrg?: Organization }> = ({ scoped
                               </div>
                             </div>
                             {(org.role === 'owner' || org.role === 'admin') && (
-                              <button
-                                type="button"
-                                disabled={deletingOrgId === org.id}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteOrg(org);
-                                }}
-                                className="org-action-btn delete-btn"
-                                title="Remove organization"
-                              >
-                                {deletingOrgId === org.id ? (
-                                  <Loader2 size={14} className="animate-spin" />
-                                ) : (
-                                  <Trash2 size={14} />
-                                )}
-                              </button>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOrgToEdit(org);
+                                  }}
+                                  className="org-action-btn"
+                                  title="Edit / rename organization"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingOrgId === org.id}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteOrg(org);
+                                  }}
+                                  className="org-action-btn delete-btn"
+                                  title="Remove organization"
+                                >
+                                  {deletingOrgId === org.id ? (
+                                    <Loader2 size={14} className="animate-spin" />
+                                  ) : (
+                                    <Trash2 size={14} />
+                                  )}
+                                </button>
+                              </div>
                             )}
                           </div>
                         );
@@ -989,21 +1005,32 @@ export const AccessDashboard: React.FC<{ scopedOrg?: Organization }> = ({ scoped
                         </Link>
                       )}
                       {canManageActiveOrg && (
-                        <button
-                          type="button"
-                          disabled={deletingOrgId === activeOrg.id}
-                          onClick={() => handleDeleteOrg(activeOrg)}
-                          className="org-btn-danger"
-                          style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem' }}
-                          title={`Remove ${activeOrg.name}`}
-                        >
-                          {deletingOrgId === activeOrg.id ? (
-                            <Loader2 size={14} className="animate-spin" />
-                          ) : (
-                            <Trash2 size={14} />
-                          )}
-                          Remove Organization
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setOrgToEdit(activeOrg)}
+                            className="org-btn-secondary"
+                            style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                            title={`Edit ${activeOrg.name}`}
+                          >
+                            <Pencil size={13} /> Edit / Rename
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingOrgId === activeOrg.id}
+                            onClick={() => handleDeleteOrg(activeOrg)}
+                            className="org-btn-danger"
+                            style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem' }}
+                            title={`Remove ${activeOrg.name}`}
+                          >
+                            {deletingOrgId === activeOrg.id ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                            Remove Organization
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1198,6 +1225,17 @@ export const AccessDashboard: React.FC<{ scopedOrg?: Organization }> = ({ scoped
           </div>
         )}
       </div>
+      <EditOrganizationModal
+        organization={orgToEdit}
+        onClose={() => setOrgToEdit(null)}
+        onSave={async (org, updates) => {
+          const res = await updateOrganization(org, updates);
+          if (res.ok) {
+            setBannerMsg(`Updated organization "${updates.name}".`);
+          }
+          return res;
+        }}
+      />
     </PageTransition>
   );
 };

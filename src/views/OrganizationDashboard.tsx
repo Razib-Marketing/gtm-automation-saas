@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { PageTransition } from '../components/ui/PageTransition';
+import { EditOrganizationModal } from '../components/ui/EditOrganizationModal';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { WEBSITE_TYPES, getWebsiteTypeMeta } from '../types/project';
 import type { Project, Organization, WebsitePerspective, AccessRole, ProjectAccessGrant } from '../types/project';
@@ -68,10 +69,12 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
     preferredOrgRedirectPath,
     syncClerkOrganization,
     acceptClerkInvitation,
+    updateOrganization,
     isSandboxMode,
     refreshWorkspace
   } = useWorkspace();
   const [acceptingInviteId, setAcceptingInviteId] = useState<string | null>(null);
+  const [orgToEdit, setOrgToEdit] = useState<Organization | null>(null);
   const { getToken } = useAuth();
   const { openCreateOrganization } = useClerk();
   const location = useLocation();
@@ -878,6 +881,16 @@ const handleBulkAssignOrg = async () => {
                   </Link>
                 ) : (
                   <>
+                    {scopedOrg && (scopedOrg.role === 'owner' || scopedOrg.role === 'admin') && (
+                      <button
+                        type="button"
+                        onClick={() => setOrgToEdit(scopedOrg)}
+                        className="org-btn-secondary"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                      >
+                        <Pencil size={14} /> Edit Org
+                      </button>
+                    )}
                     {scopedOrg && (
                       <Link
                         to={`/organizations/${encodeURIComponent(scopedOrg.id)}/access`}
@@ -2103,6 +2116,12 @@ const handleBulkAssignOrg = async () => {
           </div>
         )}
       </AnimatePresence>
+
+      <EditOrganizationModal
+        organization={orgToEdit}
+        onClose={() => setOrgToEdit(null)}
+        onSave={updateOrganization}
+      />
 
     </PageTransition>
   );

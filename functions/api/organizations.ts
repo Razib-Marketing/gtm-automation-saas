@@ -565,10 +565,44 @@ export async function onRequest(context: any) {
       }
 
       // Default: update organization name / description / clerkOrgId
+      if (typeof body.name === 'string' && !body.name.trim()) {
+        return json({ error: 'Organization name cannot be empty.' }, 400);
+      }
       const nextName = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : access.organization.name;
-      const nextDesc = body.description !== undefined ? (body.description || null) : access.organization.description;
+      const nextDesc =
+        body.description !== undefined
+          ? (typeof body.description === 'string' && body.description.trim() ? body.description.trim() : null)
+          : access.organization.description;
       const nextClerkOrgId =
         body.clerkOrgId !== undefined ? (body.clerkOrgId || null) : access.organization.clerk_org_id;
+
+      // Sync organization name change to Clerk via Backend API so switcher/invitations match
+      if (nextClerkOrgId && env?.CLERK_SECRET_KEY && nextName !== access.organization.name) {
+        try {
+          const clerkPatchRes = await fetch(
+            `https://api.clerk.com/v1/organizations/${encodeURIComponent(nextClerkOrgId)}`,
+            {
+              method: 'PATCH',
+              headers: {
+                Authorization: `Bearer ${env.CLERK_SECRET_KEY}`,
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+              },
+              body: JSON.stringify({ name: nextName })
+            }
+          );
+          if (!clerkPatchRes.ok && clerkPatchRes.status !== 404) {
+            const errJson: any = await clerkPatchRes.json().catch(() => ({}));
+            const errMsg =
+              errJson?.errors?.[0]?.long_message ||
+              errJson?.errors?.[0]?.message ||
+              `Clerk failed to rename organization (${clerkPatchRes.status})`;
+            return json({ error: errMsg }, 502);
+          }
+        } catch (clerkErr: any) {
+          return json({ error: clerkErr?.message || 'Failed to rename organization in Clerk.' }, 502);
+        }
+      }
 
       await env.DB.prepare(
         `UPDATE organizations

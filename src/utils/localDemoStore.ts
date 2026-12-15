@@ -531,6 +531,22 @@ export function addSandboxOrganization(input: { name: string; description?: stri
   return org;
 }
 
+export function updateSandboxOrganization(
+  orgId: string,
+  updates: { name: string; description?: string | null }
+) {
+  const s = getSandboxState();
+  s.organizations = (s.organizations || []).map((o) =>
+    o.id === orgId
+      ? { ...o, name: updates.name, description: updates.description ?? null }
+      : o
+  );
+  s.projects = s.projects.map((p) =>
+    p.organization_id === orgId ? { ...p, organization_name: updates.name } : p
+  );
+  saveState(s);
+}
+
 export function deleteSandboxOrganization(orgId: string) {
   const s = getSandboxState();
   s.organizations = (s.organizations || []).filter((o) => o.id !== orgId);
