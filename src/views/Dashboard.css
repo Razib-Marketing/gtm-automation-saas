@@ -2013,8 +2013,10 @@
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
   flex: 1 1 240px;
   max-width: 380px;
+  box-sizing: border-box;
 }
 
 .onboarding-search-icon {
@@ -2022,10 +2024,12 @@
   left: 0.8rem;
   color: #9CA3AF;
   pointer-events: none;
+  z-index: 1;
 }
 
 .onboarding-search-input {
   width: 100%;
+  box-sizing: border-box;
   padding: 0.55rem 0.85rem 0.55rem 2.25rem !important;
   font-size: 0.84rem !important;
 }
@@ -2110,14 +2114,40 @@
   font-size: 0.86rem;
 }
 
+.onboarding-ga4-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 0.75rem;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 0.35rem;
+}
+
+.onboarding-gtm-primary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1rem;
+}
+
+.onboarding-gtm-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 1rem;
+  align-items: stretch;
+}
+
 .onboarding-picker-column {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding: 0.9rem;
+  gap: 0.65rem;
+  padding: 1rem;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .onboarding-picker-column .onboarding-search-wrap {
@@ -2134,37 +2164,47 @@
 
 .onboarding-picker-col-label {
   color: #E5E7EB;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   font-weight: 700;
 }
 
 .onboarding-picker-count {
-  font-size: 0.73rem;
+  font-size: 0.74rem;
   color: #9CA3AF;
+  white-space: nowrap;
 }
 
 .onboarding-picker-scroll {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 0.5rem;
-  max-height: 215px;
+  height: 250px;
   overflow-y: auto;
-  padding-right: 0.15rem;
+  padding-right: 0.35rem;
 }
 
 .onboarding-picker-empty {
-  padding: 1rem 0.75rem;
+  padding: 1.15rem 0.85rem;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(255, 255, 255, 0.09);
   color: #9CA3AF;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   text-align: center;
 }
 
 .onboarding-picker-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-shrink: 0;
+  box-sizing: border-box;
   text-align: left;
   width: 100%;
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 0.95rem;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.02);
@@ -2173,12 +2213,12 @@
 }
 
 .onboarding-picker-card.compact {
-  padding: 0.65rem 0.85rem;
+  padding: 0.7rem 0.85rem;
 }
 
 .onboarding-picker-card:hover {
-  border-color: rgba(0, 240, 255, 0.4);
-  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(0, 240, 255, 0.45);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .onboarding-picker-card.is-selected {
@@ -2186,19 +2226,62 @@
   background: rgba(0, 240, 255, 0.1);
 }
 
+.onboarding-picker-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.onboarding-picker-check {
+  color: #00F0FF;
+  flex-shrink: 0;
+}
+
 .onboarding-picker-title {
   color: #FFFFFF;
   font-weight: 700;
   font-size: 0.88rem;
-  margin-bottom: 0.18rem;
-  line-height: 1.3;
+  margin-bottom: 0.2rem;
+  line-height: 1.35;
   word-break: break-word;
 }
 
 .onboarding-picker-id {
   color: #9CA3AF;
   font-size: 0.75rem;
+  line-height: 1.3;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.onboarding-workspace-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.onboarding-workspace-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: #E5E7EB;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.onboarding-workspace-pill:hover {
+  border-color: rgba(0, 240, 255, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.onboarding-workspace-pill.is-selected {
+  border-color: #00F0FF;
+  background: rgba(0, 240, 255, 0.12);
+  color: #FFFFFF;
 }
 
 

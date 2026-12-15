@@ -3142,6 +3142,27 @@ html[data-theme="light"] .onboarding-picker-card.is-selected {
   background: #E6F6F8;
 }
 
+html[data-theme="light"] .onboarding-picker-check {
+  color: #007A87;
+}
+
+html[data-theme="light"] .onboarding-workspace-pill {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+
+html[data-theme="light"] .onboarding-workspace-pill:hover {
+  border-color: #007A87;
+  background: #F8FAFC;
+}
+
+html[data-theme="light"] .onboarding-workspace-pill.is-selected {
+  border-color: #007A87;
+  background: #E6F6F8;
+  color: #006E7A;
+}
+
 html[data-theme="light"] .custom-capacity-number {
   border-color: #8FD3DC;
   background: #FFFFFF;

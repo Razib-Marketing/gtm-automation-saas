@@ -1117,7 +1117,7 @@ export const ProjectOnboarding: React.FC = () => {
                         )}
                       </div>
                     ) : (
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: '0.85rem', maxHeight: '290px', overflowY: 'auto' }}>
+                      <div className="onboarding-ga4-grid">
                         {filteredGa4Props.map((prop) => {
                           const active = selectedGa4PropertyId === prop.name;
                           return (
@@ -1127,12 +1127,15 @@ export const ProjectOnboarding: React.FC = () => {
                               onClick={() => setSelectedGa4PropertyId(prop.name)}
                               className={`onboarding-picker-card${active ? ' is-selected' : ''}`}
                             >
-                              <div className="onboarding-picker-title">
-                                {prop.displayName || prop.name}
+                              <div className="onboarding-picker-text">
+                                <div className="onboarding-picker-title">
+                                  {prop.displayName || prop.name}
+                                </div>
+                                <div className="onboarding-picker-id">
+                                  {prop.name}
+                                </div>
                               </div>
-                              <div className="onboarding-picker-id">
-                                {prop.name}
-                              </div>
+                              {active && <CheckCircle2 size={16} className="onboarding-picker-check" />}
                             </button>
                           );
                         })}
@@ -1240,7 +1243,7 @@ export const ProjectOnboarding: React.FC = () => {
                       </div>
                     )}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '1rem' }}>
+                    <div className="onboarding-gtm-primary-grid">
                       {/* 1. GTM Account Searchable Picker */}
                       <div className="onboarding-picker-column">
                         <div className="onboarding-picker-col-header">
@@ -1279,8 +1282,11 @@ export const ProjectOnboarding: React.FC = () => {
                                   }}
                                   className={`onboarding-picker-card compact${active ? ' is-selected' : ''}`}
                                 >
-                                  <div className="onboarding-picker-title">{acc.name}</div>
-                                  <div className="onboarding-picker-id">Account ID: {acc.accountId}</div>
+                                  <div className="onboarding-picker-text">
+                                    <div className="onboarding-picker-title">{acc.name}</div>
+                                    <div className="onboarding-picker-id">Account ID: {acc.accountId}</div>
+                                  </div>
+                                  {active && <CheckCircle2 size={16} className="onboarding-picker-check" />}
                                 </button>
                               );
                             })
@@ -1309,7 +1315,7 @@ export const ProjectOnboarding: React.FC = () => {
                         </div>
                         <div className="onboarding-picker-scroll">
                           {!selectedGtmAccountId ? (
-                            <div className="onboarding-picker-empty">Select a GTM Account first.</div>
+                            <div className="onboarding-picker-empty">Select a GTM Account on the left first.</div>
                           ) : loadingGtm && gtmContainers.length === 0 ? (
                             <div className="onboarding-picker-empty">Loading containers...</div>
                           ) : filteredGtmContainers.length === 0 ? (
@@ -1327,26 +1333,31 @@ export const ProjectOnboarding: React.FC = () => {
                                   }}
                                   className={`onboarding-picker-card compact${active ? ' is-selected' : ''}`}
                                 >
-                                  <div className="onboarding-picker-title">{c.name}</div>
-                                  <div className="onboarding-picker-id">
-                                    {c.publicId} • ID: {c.containerId}
+                                  <div className="onboarding-picker-text">
+                                    <div className="onboarding-picker-title">{c.name}</div>
+                                    <div className="onboarding-picker-id">
+                                      {c.publicId} • ID: {c.containerId}
+                                    </div>
                                   </div>
+                                  {active && <CheckCircle2 size={16} className="onboarding-picker-check" />}
                                 </button>
                               );
                             })
                           )}
                         </div>
                       </div>
+                    </div>
 
-                      {/* 3. GTM Workspace Searchable Picker */}
+                    <div className="onboarding-gtm-secondary-grid">
+                      {/* 3. GTM Workspace Picker */}
                       <div className="onboarding-picker-column">
                         <div className="onboarding-picker-col-header">
                           <label className="onboarding-picker-col-label">3. GTM Workspace</label>
                           <span className="onboarding-picker-count">
-                            {selectedGtmContainerId ? `${filteredGtmWorkspaces.length} of ${gtmWorkspaces.length}` : 'Select container'}
+                            {selectedGtmContainerId ? `${filteredGtmWorkspaces.length} available` : 'Select container'}
                           </span>
                         </div>
-                        {gtmWorkspaces.length > 3 && (
+                        {gtmWorkspaces.length > 4 && (
                           <div className="onboarding-search-wrap">
                             <Search size={14} className="onboarding-search-icon" />
                             <input
@@ -1359,45 +1370,47 @@ export const ProjectOnboarding: React.FC = () => {
                             />
                           </div>
                         )}
-                        <div className="onboarding-picker-scroll">
-                          {!selectedGtmContainerId ? (
-                            <div className="onboarding-picker-empty">Select a Container first.</div>
-                          ) : loadingGtm && gtmWorkspaces.length === 0 ? (
-                            <div className="onboarding-picker-empty">Loading workspaces...</div>
-                          ) : filteredGtmWorkspaces.length === 0 ? (
-                            <div className="onboarding-picker-empty">No matching workspaces found.</div>
-                          ) : (
-                            filteredGtmWorkspaces.map((w) => {
+                        {!selectedGtmContainerId ? (
+                          <div className="onboarding-picker-empty">Select a GTM Container above first.</div>
+                        ) : loadingGtm && gtmWorkspaces.length === 0 ? (
+                          <div className="onboarding-picker-empty">Loading workspaces...</div>
+                        ) : filteredGtmWorkspaces.length === 0 ? (
+                          <div className="onboarding-picker-empty">No matching workspaces found.</div>
+                        ) : (
+                          <div className="onboarding-workspace-pills">
+                            {filteredGtmWorkspaces.map((w) => {
                               const active = selectedGtmWorkspaceId === w.workspaceId;
                               return (
                                 <button
                                   key={w.workspaceId}
                                   type="button"
                                   onClick={() => setSelectedGtmWorkspaceId(w.workspaceId)}
-                                  className={`onboarding-picker-card compact${active ? ' is-selected' : ''}`}
+                                  className={`onboarding-workspace-pill${active ? ' is-selected' : ''}`}
                                 >
-                                  <div className="onboarding-picker-title">{w.name}</div>
-                                  <div className="onboarding-picker-id">Workspace ID: {w.workspaceId}</div>
+                                  {active && <CheckCircle2 size={14} className="onboarding-picker-check" />}
+                                  <span>{w.name}</span>
                                 </button>
                               );
-                            })
-                          )}
-                        </div>
+                            })}
+                          </div>
+                        )}
                       </div>
-                    </div>
 
-                    <div>
-                      <label style={{ display: 'block', color: '#E5E7EB', fontSize: '0.84rem', fontWeight: 600, marginBottom: '0.45rem' }}>
-                        GA4 Measurement ID (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="G-XXXXXXXXXX"
-                        value={measurementId}
-                        onChange={(e) => setMeasurementId(e.target.value)}
-                        className="module-input"
-                        style={{ width: '100%', maxWidth: '340px' }}
-                      />
+                      {/* 4. GA4 Measurement ID */}
+                      <div className="onboarding-picker-column">
+                        <div className="onboarding-picker-col-header">
+                          <label className="onboarding-picker-col-label">4. GA4 Measurement ID (Optional)</label>
+                          <span className="onboarding-picker-count">For GTM Base Config</span>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="G-XXXXXXXXXX"
+                          value={measurementId}
+                          onChange={(e) => setMeasurementId(e.target.value)}
+                          className="module-input"
+                          style={{ width: '100%', boxSizing: 'border-box' }}
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
