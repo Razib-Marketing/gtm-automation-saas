@@ -798,11 +798,27 @@ html[data-theme="light"] .sidebar-org-subitem:hover {
 }
 
 html[data-theme="light"] .sidebar-nav-link.active,
-html[data-theme="light"] .sidebar-org-main-link.active,
 html[data-theme="light"] .sidebar-org-subitem.active {
   background: #E6F6F8;
   color: #006E7A;
   border-color: #8FD3DC;
+}
+
+html[data-theme="light"] .sidebar-section-label {
+  color: #64748B;
+}
+
+html[data-theme="light"] .sidebar-nav-divider {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .sidebar-org-submenu {
+  border-left-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .sidebar-subitem-count {
+  background: rgba(15, 23, 42, 0.07);
+  color: #334155;
 }
 
 html[data-theme="light"] .sidebar-scope-pill.org {

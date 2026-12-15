@@ -31,8 +31,7 @@ import {
   Users,
   LayoutGrid,
   List,
-  ShieldCheck,
-  Plus
+  ShieldCheck
 } from 'lucide-react';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { PageTransition } from '../components/ui/PageTransition';
@@ -62,15 +61,13 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
     trashedProjects,
     activeOrgId,
     setActiveOrgId,
-    clerkOrgName,
     userTier,
     hasActiveSubscription,
     loading,
     preferredOrgRedirectPath,
     syncClerkOrganization,
     isSandboxMode,
-    refreshWorkspace,
-    removeOrganization
+    refreshWorkspace
   } = useWorkspace();
   const { getToken } = useAuth();
   const { openCreateOrganization } = useClerk();
@@ -112,11 +109,6 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
   const [shareSuccess, setShareSuccess] = useState('');
   const [existingGrants, setExistingGrants] = useState<ProjectAccessGrant[]>([]);
   const [loadingGrants, setLoadingGrants] = useState(false);
-
-  // Remove Organization Modal state
-  const [orgToRemove, setOrgToRemove] = useState<Organization | null>(null);
-  const [removingOrg, setRemovingOrg] = useState(false);
-  const [removeOrgError, setRemoveOrgError] = useState('');
 
   // Bulk assign org state
   const [bulkOrgTarget, setBulkOrgTarget] = useState('');
@@ -174,8 +166,6 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
   const canCreateInCurrentView = scopedOrg
     ? scopedOrg.role !== 'viewer'
     : hasActiveSubscription || organizations.some((o) => o.role !== 'viewer');
-  const showAllOrgsControl =
-    organizations.length > 1 || personalCount > 0 || sharedCount > 0 || hasActiveSubscription;
 
   const visibleTrashedProjects = useMemo(() => {
     if (scopedOrg) {
@@ -577,28 +567,7 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
     }
   };
 
-  const handleConfirmRemoveOrg = async () => {
-    if (!orgToRemove) return;
-    setRemovingOrg(true);
-    setRemoveOrgError('');
-    try {
-      const target = orgToRemove;
-      const result = await removeOrganization(target);
-      if (!result.ok) {
-        setRemoveOrgError(result.error || 'Failed to remove organization');
-        return;
-      }
-      setOrgToRemove(null);
-      setActiveOrgId('all');
-      if (scopedOrg && scopedOrg.id === target.id) {
-        navigate('/organization', { replace: true });
-      }
-    } finally {
-      setRemovingOrg(false);
-    }
-  };
-
-  const handleBulkAssignOrg = async () => {
+const handleBulkAssignOrg = async () => {
     if (selectedIds.length === 0) return;
     setBulkProcessing(true);
     try {
@@ -775,276 +744,112 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
         )}
 
         {/* Page Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="dashboard-header"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-            flexWrap: 'wrap',
-            gap: '1rem',
-            marginBottom: '1.5rem'
-          }}
-        >
-          <div>
-            {scopedOrg && showAllOrgsControl && (
-              <div style={{ marginBottom: '0.6rem' }}>
-                <Link
-                  to="/organization?scope=all"
+        {(() => {
+          const headerBadge = isTrashView
+            ? scopedOrg
+              ? `${scopedOrg.name.toUpperCase()} • TRASH`
+              : `TRASH • ${userTier.toUpperCase()} PLAN`
+            : scopedOrg
+              ? `${scopedOrg.name.toUpperCase()} • ${(scopedOrg.role || 'OWNER').toUpperCase()} • ${userTier.toUpperCase()} PLAN`
+              : activeOrgId === 'personal'
+                ? `PERSONAL WORKSPACE • ${userTier.toUpperCase()} PLAN`
+                : activeOrgId === 'shared'
+                  ? `SHARED WITH ME • ${userTier.toUpperCase()} PLAN`
+                  : `ALL WORKSPACES • ${userTier.toUpperCase()} PLAN`;
+
+          const headerTitle = isTrashView
+            ? scopedOrg
+              ? `${scopedOrg.name} — Trash`
+              : 'Trash'
+            : scopedOrg
+              ? scopedOrg.name
+              : activeOrgId === 'personal'
+                ? 'Personal Workspace'
+                : activeOrgId === 'shared'
+                  ? 'Shared Websites'
+                  : 'All Projects';
+
+          const headerSubtitle = isTrashView
+            ? 'Projects moved to Trash stop all automated GA4 Observer alerts. Restore anytime or delete permanently.'
+            : scopedOrg
+              ? scopedOrg.description ||
+                `Manage websites, GA4 monitoring, GTM audits, and team access for ${scopedOrg.name}.`
+              : 'Manage client websites, GA4 monitoring, GTM audits, and shared workspaces from one unified hub.';
+
+          return (
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="dashboard-header"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-end',
+                flexWrap: 'wrap',
+                gap: '1rem',
+                marginBottom: '1.5rem'
+              }}
+            >
+              <div>
+                <div
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '0.35rem',
+                    gap: '0.45rem',
+                    padding: '0.3rem 0.75rem',
+                    borderRadius: '9999px',
+                    background: 'rgba(0, 240, 255, 0.08)',
+                    border: '1px solid rgba(0, 240, 255, 0.25)',
                     color: '#00F0FF',
-                    textDecoration: 'none',
-                    fontSize: '0.82rem',
-                    fontWeight: 600
+                    fontSize: '0.73rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    marginBottom: '0.6rem'
                   }}
                 >
-                  <ArrowLeft size={14} /> All Organizations
-                </Link>
+                  {isTrashView ? <Trash2 size={13} /> : scopedOrg ? <Building2 size={13} /> : <Layers size={13} />}
+                  {headerBadge}
+                </div>
+                <h1 className="dashboard-title">{headerTitle}</h1>
+                <p className="dashboard-subtitle">{headerSubtitle}</p>
               </div>
-            )}
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.3rem 0.75rem',
-                borderRadius: '9999px',
-                background: 'rgba(0, 240, 255, 0.08)',
-                border: '1px solid rgba(0, 240, 255, 0.25)',
-                color: '#00F0FF',
-                fontSize: '0.73rem',
-                fontWeight: 700,
-                letterSpacing: '0.06em',
-                marginBottom: '0.6rem'
-              }}
-            >
-              {scopedOrg ? <Building2 size={13} /> : <Layers size={13} />}
-              {scopedOrg
-                ? `ORGANIZATION • ${(scopedOrg.role || 'OWNER').toUpperCase()} • ${userTier.toUpperCase()} PLAN`
-                : clerkOrgName
-                ? `${clerkOrgName.toUpperCase()} • ${userTier.toUpperCase()} PLAN`
-                : activeOrgId === 'personal'
-                ? `PERSONAL WORKSPACE • ${userTier.toUpperCase()} PLAN`
-                : `ORGANIZATION LEVEL • ${userTier.toUpperCase()} PLAN`}
-            </div>
-            <h1 className="dashboard-title">{scopedOrg ? scopedOrg.name : 'Organization Dashboard'}</h1>
-            <p className="dashboard-subtitle">
-              {scopedOrg
-                ? scopedOrg.description ||
-                  `Dedicated workspace for ${scopedOrg.name} — manage all websites, telemetry, audits, and organizational access in one isolated hub.`
-                : 'Manage 50+ client websites organized by company, share universal access with anyone, or manage closed projects in Trash.'}
-            </p>
-          </div>
 
-          <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
-            <Link
-              to={scopedOrg ? `/organizations/${encodeURIComponent(scopedOrg.id)}/access` : '/access'}
-              className="org-btn-secondary"
-              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
-            >
-              <ShieldCheck size={16} color="#00F0FF" />
-              {scopedOrg ? 'Organizational Access' : 'Access & Teams'}
-            </Link>
-            {canCreateInCurrentView && (
-              <Link
-                to={scopedOrg ? `/onboarding?orgId=${encodeURIComponent(scopedOrg.id)}` : '/onboarding'}
-                className="btn-deploy-bulk"
-                style={{ marginTop: 0, textDecoration: 'none' }}
-              >
-                <PlusCircle size={17} style={{ marginRight: '0.45rem' }} />
-                {scopedOrg ? `New Project in ${scopedOrg.name}` : 'New Project Setup'}
-              </Link>
-            )}
-          </div>
-        </motion.div>
-
-        {/* Organization Switcher & Trash Bar */}
-        {scopedOrg ? (
-          <div className="org-switcher-bar">
-            <div className="org-scope-pills">
-              <button
-                type="button"
-                className={`org-scope-pill ${!isTrashView ? 'active' : ''}`}
-                onClick={() => {
-                  navigate(`/organizations/${encodeURIComponent(scopedOrg.id)}`);
-                  setSelectedIds([]);
-                }}
-              >
-                <Building2 size={13} /> Websites <span className="org-count-badge">{orgAllActive.length}</span>
-              </button>
-
-              <button
-                type="button"
-                className={`org-scope-pill trash-pill ${isTrashView ? 'active' : ''}`}
-                onClick={() => {
-                  navigate(`/organizations/${encodeURIComponent(scopedOrg.id)}?tab=trash`);
-                  setSelectedIds([]);
-                }}
-              >
-                <Trash2 size={13} /> Org Trash <span className="org-count-badge">{visibleTrashedProjects.length}</span>
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <Link
-                to={`/organizations/${encodeURIComponent(scopedOrg.id)}/access`}
-                className="org-scope-pill"
-                style={{ textDecoration: 'none', borderColor: 'rgba(0, 240, 255, 0.35)', color: '#00F0FF', background: 'rgba(0, 240, 255, 0.08)' }}
-              >
-                <Users size={13} /> {scopedOrg.memberCount ?? scopedOrg.members?.length ?? 1} Member(s) • Manage Access
-              </Link>
-              {(scopedOrg.role === 'owner' || scopedOrg.role === 'admin') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRemoveOrgError('');
-                    setOrgToRemove(scopedOrg);
-                  }}
-                  className="org-scope-pill trash-pill"
-                  style={{ borderColor: 'rgba(239, 68, 68, 0.35)', color: '#FCA5A5', background: 'rgba(239, 68, 68, 0.08)' }}
-                  title={`Remove ${scopedOrg.name}`}
-                >
-                  <Trash2 size={13} /> Remove Organization
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="org-switcher-bar">
-            <div className="org-scope-pills">
-              <button
-                type="button"
-                className={`org-scope-pill ${activeOrgId === 'all' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveOrgId('all');
-                  navigate('/organization?scope=all');
-                  setSelectedIds([]);
-                }}
-              >
-                <Layers size={13} /> All Projects <span className="org-count-badge">{projects.length}</span>
-              </button>
-
-              <button
-                type="button"
-                className={`org-scope-pill ${activeOrgId === 'personal' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveOrgId('personal');
-                  navigate('/organization?scope=personal');
-                  setSelectedIds([]);
-                }}
-              >
-                Personal <span className="org-count-badge">{personalCount}</span>
-              </button>
-
-              {organizations.map((org) => {
-                const canRemove = org.role === 'owner' || org.role === 'admin';
-                return (
-                  <div
-                    key={org.id}
-                    className={`org-scope-pill ${activeOrgId === org.id ? 'active' : ''}`}
-                    style={{ gap: '0.25rem' }}
+              <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+                {isTrashView ? (
+                  <Link
+                    to={scopedOrg ? `/organizations/${encodeURIComponent(scopedOrg.id)}` : '/organization?scope=all'}
+                    className="org-btn-secondary"
+                    style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigate(`/organizations/${encodeURIComponent(org.id)}`);
-                        setSelectedIds([]);
-                      }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        padding: 0,
-                        margin: 0,
-                        minBlockSize: 'auto',
-                        color: 'inherit',
-                        font: 'inherit',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem'
-                      }}
-                    >
-                      <Building2 size={13} />
-                      <span>{org.name}</span>
-                      <span className="org-count-badge">
-                        {projects.filter((p) => p.organization_id === org.id).length}
-                      </span>
-                    </button>
-                    {canRemove && (
-                      <button
-                        type="button"
-                        aria-label={`Remove ${org.name}`}
-                        title={`Remove ${org.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRemoveOrgError('');
-                          setOrgToRemove(org);
-                        }}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          padding: '0.15rem',
-                          marginLeft: '0.15rem',
-                          minBlockSize: 'auto',
-                          color: '#9CA3AF',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          borderRadius: '9999px'
-                        }}
-                        onMouseEnter={(e) => { e.currentTarget.style.color = '#FCA5A5'; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.color = '#9CA3AF'; }}
+                    <ArrowLeft size={15} /> Back to Projects
+                  </Link>
+                ) : (
+                  <>
+                    {scopedOrg && (
+                      <Link
+                        to={`/organizations/${encodeURIComponent(scopedOrg.id)}/access`}
+                        className="org-btn-secondary"
+                        style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
                       >
-                        <Trash2 size={12} />
-                      </button>
+                        <Users size={15} /> Team ({scopedOrg.memberCount ?? scopedOrg.members?.length ?? 1})
+                      </Link>
                     )}
-                  </div>
-                );
-              })}
-
-              {sharedCount > 0 && (
-                <button
-                  type="button"
-                  className={`org-scope-pill ${activeOrgId === 'shared' ? 'active' : ''}`}
-                  onClick={() => {
-                    setActiveOrgId('shared');
-                    navigate('/organization?scope=shared');
-                    setSelectedIds([]);
-                  }}
-                >
-                  <Users size={13} /> Shared With Me <span className="org-count-badge">{sharedCount}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                className={`org-scope-pill trash-pill ${activeOrgId === 'trash' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveOrgId('trash');
-                  navigate('/organization?scope=trash');
-                  setSelectedIds([]);
-                }}
-              >
-                <Trash2 size={13} /> Trash <span className="org-count-badge">{trashedProjects.length}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => openCreateOrganization({ afterCreateOrganizationUrl: '/organization' })}
-              className="org-scope-pill"
-              style={{ borderColor: 'rgba(0, 240, 255, 0.35)', color: '#00F0FF', background: 'rgba(0, 240, 255, 0.08)' }}
-            >
-              <Plus size={13} /> New Organization
-            </button>
-          </div>
-        )}
+                    {canCreateInCurrentView && (
+                      <Link
+                        to={scopedOrg ? `/onboarding?orgId=${encodeURIComponent(scopedOrg.id)}` : '/onboarding'}
+                        className="btn-deploy-bulk"
+                        style={{ marginTop: 0, textDecoration: 'none' }}
+                      >
+                        <PlusCircle size={17} style={{ marginRight: '0.45rem' }} />
+                        New Project
+                      </Link>
+                    )}
+                  </>
+                )}
+              </div>
+            </motion.div>
+          );
+        })()}
 
         {/* Org KPI Strip */}
         <div className="org-kpi-grid">
@@ -2217,79 +2022,6 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
         )}
       </AnimatePresence>
 
-      {/* Remove Organization Confirmation Modal */}
-      <AnimatePresence>
-        {orgToRemove && (
-          <div className="org-modal-overlay" onClick={() => !removingOrg && setOrgToRemove(null)}>
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="org-modal-card"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="org-modal-header">
-                <h3 className="org-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#FCA5A5' }}>
-                  <Trash2 size={19} color="#EF4444" /> Remove Organization
-                </h3>
-                <button
-                  type="button"
-                  className="org-modal-close-btn"
-                  onClick={() => !removingOrg && setOrgToRemove(null)}
-                  aria-label="Close"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <div className="org-modal-body">
-                <p style={{ margin: '0 0 1rem', color: '#E5E7EB', fontSize: '0.92rem', lineHeight: 1.55 }}>
-                  Removing <strong>{orgToRemove.name}</strong> permanently deletes the organization. Your projects inside it will safely remain in your Personal Workspace.
-                </p>
-                {removeOrgError && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      padding: '0.75rem 0.95rem',
-                      borderRadius: '10px',
-                      background: 'rgba(239, 68, 68, 0.12)',
-                      border: '1px solid rgba(239, 68, 68, 0.35)',
-                      color: '#FCA5A5',
-                      fontSize: '0.84rem',
-                      marginBottom: '1rem'
-                    }}
-                  >
-                    <AlertTriangle size={16} />
-                    <span>{removeOrgError}</span>
-                  </div>
-                )}
-                <div className="org-modal-actions">
-                  <button
-                    type="button"
-                    className="org-btn-secondary"
-                    onClick={() => setOrgToRemove(null)}
-                    disabled={removingOrg}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="org-btn-danger"
-                    onClick={handleConfirmRemoveOrg}
-                    disabled={removingOrg}
-                  >
-                    {removingOrg ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                    {removingOrg ? 'Removing...' : 'Remove Organization'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </PageTransition>
   );
 };

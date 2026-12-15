@@ -27,7 +27,6 @@ import {
   LogOut
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { ClerkOrgSwitcherWidget } from '../ui/ClerkOrgBoundary';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { getWebsiteTypeMeta } from '../../types/project';
 import './Sidebar.css';
@@ -79,8 +78,10 @@ export const Sidebar: React.FC = () => {
   const scopedOrgActiveCount = activeScopedOrgId
     ? projects.filter((p) => p.organization_id === activeScopedOrgId).length
     : 0;
-  const showAllOrgsBackLink =
-    organizations.length > 1 || personalCount > 0 || sharedCount > 0 || hasActiveSubscription;
+  const showAllProjects =
+    organizations.length > 1 || (organizations.length === 1 && (personalCount > 0 || sharedCount > 0));
+  const showPersonal = personalCount > 0 || organizations.length === 0;
+  const activeTrashCount = activeScopedOrgId ? scopedOrgTrashedCount : trashedProjects.length;
   const canCreateInScopedOrg = activeScopedOrg?.role !== 'viewer';
 
   const currentSearch = new URLSearchParams(location.search);
@@ -286,51 +287,40 @@ export const Sidebar: React.FC = () => {
                 )}
               </div>
             </div>
-          ) : isOrgScopedMode ? (
-            <div className="sidebar-project-context">
-              <ClerkOrgSwitcherWidget compact isSandboxMode={isSandboxMode} />
-              {showAllOrgsBackLink && (
-                <Link to="/organization?scope=all" onClick={closeDrawer} className="sidebar-back-org">
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span>All Organizations</span>
-                </Link>
-              )}
-              <div className="sidebar-active-project-card">
-                <div className="sidebar-active-project-top">
-                  <span className="sidebar-scope-label">ORGANIZATION</span>
-                  <span
-                    className="sidebar-type-dot"
-                    style={{
-                      color: '#00F0FF',
-                      borderColor: 'rgba(0, 240, 255, 0.35)',
-                      background: 'rgba(0, 240, 255, 0.12)'
-                    }}
-                  >
-                    {scopedOrgActiveCount} Sites
-                  </span>
-                </div>
-
-                <div className="sidebar-active-project-name" title={activeScopedOrg?.name || 'Organization Workspace'}>
-                  {activeScopedOrg?.name || 'Organization Workspace'}
-                </div>
-
-                <div className="sidebar-active-project-bindings">
-                  <span>{activeScopedOrg?.memberCount ?? activeScopedOrg?.members?.length ?? 1} member(s)</span>
-                  <span>•</span>
-                  <span style={{ textTransform: 'uppercase' }}>{activeScopedOrg?.role || 'owner'}</span>
-                </div>
-              </div>
-            </div>
           ) : (
             <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <div className="sidebar-scope-pill org">
                 <Layers size={12} aria-hidden="true" />
-                <span>ORGANIZATION</span>
+                <span>{activeScopedOrg ? 'ORGANIZATION' : 'WORKSPACE'}</span>
                 <span className={`sidebar-tier-tag ${hasActiveSubscription ? 'paid' : 'free'}`}>
                   {userTier.toUpperCase()}
                 </span>
               </div>
-              <ClerkOrgSwitcherWidget compact isSandboxMode={isSandboxMode} />
+              {activeScopedOrg && (
+                <div className="sidebar-active-project-card">
+                  <div className="sidebar-active-project-top">
+                    <span className="sidebar-scope-label">ACTIVE ORG</span>
+                    <span
+                      className="sidebar-type-dot"
+                      style={{
+                        color: '#00F0FF',
+                        borderColor: 'rgba(0, 240, 255, 0.35)',
+                        background: 'rgba(0, 240, 255, 0.12)'
+                      }}
+                    >
+                      {scopedOrgActiveCount} Sites
+                    </span>
+                  </div>
+                  <div className="sidebar-active-project-name" title={activeScopedOrg.name}>
+                    {activeScopedOrg.name}
+                  </div>
+                  <div className="sidebar-active-project-bindings">
+                    <span>{activeScopedOrg.memberCount ?? activeScopedOrg.members?.length ?? 1} member(s)</span>
+                    <span>•</span>
+                    <span style={{ textTransform: 'uppercase' }}>{activeScopedOrg.role || 'owner'}</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -378,84 +368,24 @@ export const Sidebar: React.FC = () => {
               <span>Project Settings</span>
             </NavLink>
           </nav>
-        ) : isOrgScopedMode ? (
-          <nav className="sidebar-nav" aria-label="Client Organization Navigation">
-            <NavLink
-              to={`/organizations/${encodeURIComponent(activeScopedOrgId || '')}`}
-              end
-              onClick={closeDrawer}
-              className={() =>
-                `sidebar-nav-link ${
-                  location.pathname === `/organizations/${activeScopedOrgId}` && currentOrgTabParam !== 'trash'
-                    ? 'active'
-                    : ''
-                }`
-              }
-            >
-              <Building2 size={19} aria-hidden="true" />
-              <span>Org Dashboard</span>
-              <span className="sidebar-count-pill">{scopedOrgActiveCount}</span>
-            </NavLink>
-            <NavLink
-              to={`/organizations/${encodeURIComponent(activeScopedOrgId || '')}/access`}
-              onClick={closeDrawer}
-              className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}
-            >
-              <ShieldCheck size={19} aria-hidden="true" />
-              <span>Organizational Access</span>
-            </NavLink>
-            {canCreateInScopedOrg && (
-              <NavLink
-                to={`/onboarding?orgId=${encodeURIComponent(activeScopedOrgId || '')}`}
-                onClick={closeDrawer}
-                className="sidebar-nav-link"
-              >
-                <PlusCircle size={19} aria-hidden="true" />
-                <span>Add Website to Org</span>
-              </NavLink>
-            )}
-            <Link
-              to={`/organizations/${encodeURIComponent(activeScopedOrgId || '')}?tab=trash`}
-              onClick={closeDrawer}
-              className={`sidebar-nav-link ${currentOrgTabParam === 'trash' ? 'active' : ''}`}
-            >
-              <Trash2 size={19} aria-hidden="true" />
-              <span>Org Trash</span>
-              {scopedOrgTrashedCount > 0 && (
-                <span className="sidebar-trash-pill">{scopedOrgTrashedCount}</span>
-              )}
-            </Link>
-          </nav>
         ) : (
-          <nav className="sidebar-nav" aria-label="Organization Navigation">
-            {/* Interactive Organization Dropdown */}
-            <div className="sidebar-org-dropdown">
-              <div className="sidebar-org-dropdown-header">
-                <NavLink
-                  to="/organization?scope=all"
-                  onClick={closeDrawer}
-                  className={({ isActive }) =>
-                    `sidebar-nav-link sidebar-org-main-link ${
-                      isActive && (!currentOrgScopeParam || currentOrgScopeParam === 'all') ? 'active' : ''
-                    }`
-                  }
-                >
-                  <FolderKanban size={19} aria-hidden="true" />
-                  <span>Organization</span>
-                </NavLink>
-                <button
-                  type="button"
-                  className={`sidebar-org-chevron-btn ${orgMenuOpen ? 'open' : ''}`}
-                  onClick={() => setOrgMenuOpen((prev) => !prev)}
-                  aria-expanded={orgMenuOpen}
-                  aria-label="Toggle organization workspaces dropdown"
-                >
-                  <ChevronDown size={16} aria-hidden="true" />
-                </button>
-              </div>
+          <nav className="sidebar-nav" aria-label="Workspace Navigation">
+            <div className="sidebar-section-header">
+              <span className="sidebar-section-label">Workspaces</span>
+              <button
+                type="button"
+                className={`sidebar-org-chevron-btn compact ${orgMenuOpen ? 'open' : ''}`}
+                onClick={() => setOrgMenuOpen((prev) => !prev)}
+                aria-expanded={orgMenuOpen}
+                aria-label="Toggle workspaces list"
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+            </div>
 
-              {orgMenuOpen && (
-                <div className="sidebar-org-submenu">
+            {orgMenuOpen && (
+              <div className="sidebar-org-submenu">
+                {showAllProjects && (
                   <Link
                     to="/organization?scope=all"
                     onClick={closeDrawer}
@@ -466,10 +396,12 @@ export const Sidebar: React.FC = () => {
                     }`}
                   >
                     <Layers size={14} />
-                    <span className="sidebar-subitem-label">All Organizations</span>
+                    <span className="sidebar-subitem-label">All Projects</span>
                     <span className="sidebar-subitem-count">{projects.length}</span>
                   </Link>
+                )}
 
+                {showPersonal && (
                   <Link
                     to="/organization?scope=personal"
                     onClick={closeDrawer}
@@ -478,79 +410,106 @@ export const Sidebar: React.FC = () => {
                     }`}
                   >
                     <FolderKanban size={14} />
-                    <span className="sidebar-subitem-label">Personal Workspace</span>
+                    <span className="sidebar-subitem-label">Personal</span>
                     <span className="sidebar-subitem-count">{personalCount}</span>
                   </Link>
+                )}
 
-                  {organizations.map((org) => {
-                    const orgCount = projects.filter((p) => p.organization_id === org.id).length;
-                    return (
-                      <Link
-                        key={org.id}
-                        to={`/organizations/${encodeURIComponent(org.id)}`}
-                        onClick={closeDrawer}
-                        className="sidebar-org-subitem org-client-item"
-                        title={`Open ${org.name} dashboard`}
-                      >
-                        <Building2 size={14} />
-                        <span className="sidebar-subitem-label">{org.name}</span>
-                        <span className="sidebar-subitem-count">{orgCount}</span>
-                      </Link>
-                    );
-                  })}
-
-                  {sharedCount > 0 && (
+                {organizations.map((org) => {
+                  const orgCount = projects.filter((p) => p.organization_id === org.id).length;
+                  const isOrgActive =
+                    activeScopedOrgId === org.id &&
+                    currentOrgTabParam !== 'trash' &&
+                    !location.pathname.endsWith('/access');
+                  return (
                     <Link
-                      to="/organization?scope=shared"
+                      key={org.id}
+                      to={`/organizations/${encodeURIComponent(org.id)}`}
                       onClick={closeDrawer}
-                      className={`sidebar-org-subitem ${
-                        location.pathname === '/organization' && currentOrgScopeParam === 'shared' ? 'active' : ''
-                      }`}
+                      className={`sidebar-org-subitem org-client-item ${isOrgActive ? 'active' : ''}`}
+                      title={`Open ${org.name} dashboard`}
                     >
-                      <Users size={14} />
-                      <span className="sidebar-subitem-label">Shared With Me</span>
-                      <span className="sidebar-subitem-count">{sharedCount}</span>
+                      <Building2 size={14} />
+                      <span className="sidebar-subitem-label">{org.name}</span>
+                      <span className="sidebar-subitem-count">{orgCount}</span>
                     </Link>
-                  )}
+                  );
+                })}
 
-                  {trashedProjects.length > 0 && (
-                    <Link
-                      to="/organization?scope=trash"
-                      onClick={closeDrawer}
-                      className={`sidebar-org-subitem ${
-                        location.pathname === '/organization' && currentOrgScopeParam === 'trash' ? 'active' : ''
-                      }`}
-                    >
-                      <Trash2 size={14} />
-                      <span className="sidebar-subitem-label">Trash</span>
-                      <span className="sidebar-subitem-count danger">{trashedProjects.length}</span>
-                    </Link>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeDrawer();
-                      openCreateOrganization({ afterCreateOrganizationUrl: '/organization' });
-                    }}
-                    className="sidebar-org-subitem add-org"
-                    style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                {sharedCount > 0 && (
+                  <Link
+                    to="/organization?scope=shared"
+                    onClick={closeDrawer}
+                    className={`sidebar-org-subitem ${
+                      location.pathname === '/organization' && currentOrgScopeParam === 'shared' ? 'active' : ''
+                    }`}
                   >
-                    <Plus size={14} />
-                    <span className="sidebar-subitem-label">New Organization</span>
-                  </button>
-                </div>
-              )}
+                    <Users size={14} />
+                    <span className="sidebar-subitem-label">Shared With Me</span>
+                    <span className="sidebar-subitem-count">{sharedCount}</span>
+                  </Link>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeDrawer();
+                    openCreateOrganization({ afterCreateOrganizationUrl: '/organization' });
+                  }}
+                  className="sidebar-org-subitem add-org"
+                  style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <Plus size={14} />
+                  <span className="sidebar-subitem-label">New Organization</span>
+                </button>
+              </div>
+            )}
+
+            <div className="sidebar-nav-divider" />
+            <div className="sidebar-section-label" style={{ paddingLeft: '0.5rem', marginBottom: '0.1rem' }}>
+              Manage
             </div>
 
-            <NavLink to="/onboarding" onClick={closeDrawer} className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}>
-              <PlusCircle size={19} aria-hidden="true" />
-              <span>New Project</span>
-            </NavLink>
-            <NavLink to="/access" onClick={closeDrawer} className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}>
+            {(!activeScopedOrgId || canCreateInScopedOrg) && (
+              <NavLink
+                to={activeScopedOrgId ? `/onboarding?orgId=${encodeURIComponent(activeScopedOrgId)}` : '/onboarding'}
+                onClick={closeDrawer}
+                className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}
+              >
+                <PlusCircle size={19} aria-hidden="true" />
+                <span>New Project</span>
+              </NavLink>
+            )}
+            <NavLink
+              to={activeScopedOrgId ? `/organizations/${encodeURIComponent(activeScopedOrgId)}/access` : '/access'}
+              onClick={closeDrawer}
+              className={() =>
+                `sidebar-nav-link ${
+                  location.pathname === '/access' || location.pathname.endsWith('/access') ? 'active' : ''
+                }`
+              }
+            >
               <ShieldCheck size={19} aria-hidden="true" />
               <span>Access &amp; Teams</span>
             </NavLink>
+            <Link
+              to={
+                activeScopedOrgId
+                  ? `/organizations/${encodeURIComponent(activeScopedOrgId)}?tab=trash`
+                  : '/organization?scope=trash'
+              }
+              onClick={closeDrawer}
+              className={`sidebar-nav-link ${
+                (activeScopedOrgId && currentOrgTabParam === 'trash') ||
+                (location.pathname === '/organization' && currentOrgScopeParam === 'trash')
+                  ? 'active'
+                  : ''
+              }`}
+            >
+              <Trash2 size={19} aria-hidden="true" />
+              <span>Trash</span>
+              {activeTrashCount > 0 && <span className="sidebar-trash-pill">{activeTrashCount}</span>}
+            </Link>
             <NavLink to="/billing" onClick={closeDrawer} className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}>
               <CreditCard size={19} aria-hidden="true" />
               <span>Billing &amp; Plan</span>
