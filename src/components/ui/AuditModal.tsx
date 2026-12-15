@@ -159,6 +159,7 @@ export const AuditModal = ({
   }, [isOpen, auditData, healthScore, issues, userId, projectId, gtmId, onAuditSaved]);
 
   const healthColor = healthScore === 100 ? '#4ADE80' : healthScore >= 70 ? '#FACC15' : '#F87171';
+  const healthClass = healthScore === 100 ? 'health-good' : healthScore >= 70 ? 'health-warn' : 'health-bad';
   const healthText = healthScore === 100 ? 'Perfect Tracking Health' : healthScore >= 70 ? 'Good, Some Optimization Needed' : 'Requires immediate attention';
 
   const handleDownloadPdf = async () => {
@@ -303,7 +304,7 @@ export const AuditModal = ({
             </div>
 
             <div className="health-score-container">
-              <div className="health-circle-wrapper">
+              <div className={`health-circle-wrapper ${healthClass}`}>
                 <svg viewBox="0 0 36 36" className="health-circle">
                   <path className="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
                   <path className="circle"

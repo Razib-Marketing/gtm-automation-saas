@@ -63,7 +63,7 @@ export async function onRequestGet(context: any) {
       );
       const initialIsAdmin = isUnlimitedAdminEmail(verifiedEmail || (!isPlaceholderEmail(initialEmail) ? initialEmail : ''));
       const initialTier = initialIsAdmin ? 'custom' : 'free';
-      const initialLimit = initialIsAdmin ? UNLIMITED_WORKSPACE_LIMIT : 0;
+      const initialLimit = initialIsAdmin ? UNLIMITED_WORKSPACE_LIMIT : 1;
 
       await env.DB.prepare(
         `INSERT INTO users (id, email, subscription_tier, workspace_limit, schedule_time, schedule_timezone)
@@ -202,7 +202,7 @@ export async function onRequestGet(context: any) {
     const hasSharedAccess = Boolean(sharedGrant || orgMem || orgOwned || clerkOrgRow || auth.orgId);
 
     const activeTier = (dbResult.subscription_tier || 'free').toLowerCase();
-    const fallbackLimit = activeTier === 'custom' ? 25 : activeTier === 'pro' ? 10 : 0;
+    const fallbackLimit = activeTier === 'custom' ? 25 : activeTier === 'pro' ? 10 : 1;
     const workspaceLimit =
       Number(dbResult.workspace_limit || 0) > 0
         ? Number(dbResult.workspace_limit)

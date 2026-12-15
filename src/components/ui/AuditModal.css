@@ -557,6 +557,32 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
 
+.audit-accent-icon {
+  color: #00F0FF;
+}
+
+.audit-demo-banner {
+  margin-bottom: 1.5rem;
+  padding: 0.65rem 1rem;
+  border-radius: 0.6rem;
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  color: #67E8F9;
+  font-size: 0.82rem;
+}
+
+.ga4-flag-danger {
+  color: #F87171;
+}
+
+.ga4-flag-warn {
+  color: #FACC15;
+}
+
+.ga4-flag-ok {
+  color: #34D399;
+}
+
 @media (max-width: 640px) {
   .audit-modal-overlay {
     padding: 0.5rem;

@@ -513,7 +513,6 @@ export const Sidebar: React.FC = () => {
             <NavLink to="/billing" onClick={closeDrawer} className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}>
               <CreditCard size={19} aria-hidden="true" />
               <span>Billing &amp; Plan</span>
-              {!hasActiveSubscription && !hasSharedAccess && <span className="sidebar-badge-required">Required</span>}
             </NavLink>
             <NavLink to="/settings" onClick={closeDrawer} className={({ isActive }) => `sidebar-nav-link ${isActive ? 'active' : ''}`}>
               <Settings size={19} aria-hidden="true" />

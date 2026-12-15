@@ -262,8 +262,26 @@ export const Billing: React.FC = () => {
           <p className="dashboard-subtitle">
             {hasActiveSubscription
               ? `Your organization is currently on the ${userTier.toUpperCase()} package (${isUnlimited ? 'unlimited workspaces' : workspaceLimit > 0 ? `up to ${workspaceLimit} workspaces` : 'active'}). Manage billing or launch project onboarding.`
-              : 'Select a Polar.sh subscription package to unlock your Organization Dashboard, guided Project Onboarding, GTM automation, and 24/7 GA4 Observer.'}
+              : 'You are currently on the Free Plan (1 project workspace, Base GA4 Config, Basic & Outbound Clicks tracking, 1 GA4 Observer monitor, and 5 GTM audits). Upgrade below to unlock multi-client workspaces, premium modules, and unlimited audits.'}
           </p>
+          {!hasActiveSubscription && (
+            <div style={{ marginTop: '0.85rem' }}>
+              <Link
+                to="/organization"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  fontSize: '0.88rem',
+                  fontWeight: 600,
+                  color: '#00F0FF',
+                  textDecoration: 'none'
+                }}
+              >
+                Continue with Free Plan &rarr;
+              </Link>
+            </div>
+          )}
         </div>
 
         {requiresSubReason && !hasActiveSubscription && (

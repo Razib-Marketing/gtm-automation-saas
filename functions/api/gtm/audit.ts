@@ -35,7 +35,7 @@ export async function onRequest(context) {
       const count = auditCountRow?.count || 0;
       if (count >= 5) {
         return new Response(JSON.stringify({
-          error: 'Free tier limit reached. You have used all 5 free GTM workspace audits. Please contact support to continue auditing workspaces.'
+          error: 'Free tier limit reached. You have used all 5 free GTM workspace audits. Upgrade to Pro in Billing for unlimited audits.'
         }), { status: 403, headers: { 'Content-Type': 'application/json' } });
       }
     }

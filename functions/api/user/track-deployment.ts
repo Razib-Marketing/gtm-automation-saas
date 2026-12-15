@@ -21,23 +21,33 @@ export async function onRequestPost(context: any) {
       });
     }
 
-    const result: any = await env.DB.prepare(`
-      SELECT count(gc.id) as cnt FROM gtm_connections gc
-      JOIN deployed_recipes dr ON dr.connection_id = gc.id
-      WHERE gc.user_id = ? AND gc.account_id = ? AND dr.status = 'success'
-    `)
+    await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS user_deployed_accounts (
+        user_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, account_id)
+      )`
+    ).run();
+
+    await env.DB.prepare(
+      'INSERT OR IGNORE INTO user_deployed_accounts (user_id, account_id) VALUES (?, ?)'
+    )
       .bind(auth.userId, accountId)
+      .run();
+
+    const result: any = await env.DB.prepare(
+      'SELECT COUNT(*) as cnt FROM user_deployed_accounts WHERE user_id = ?'
+    )
+      .bind(auth.userId)
       .first();
 
-    if (result && result.cnt === 0) {
-      await env.DB.prepare(
-        'UPDATE users SET account_deployment_count = COALESCE(account_deployment_count, 0) + 1 WHERE id = ?'
-      )
-        .bind(auth.userId)
-        .run();
-    }
+    const distinctCount = Number(result?.cnt || 0);
+    await env.DB.prepare('UPDATE users SET account_deployment_count = ? WHERE id = ?')
+      .bind(distinctCount, auth.userId)
+      .run();
 
-    return new Response(JSON.stringify({ success: true }), {
+    return new Response(JSON.stringify({ success: true, account_deployment_count: distinctCount }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });

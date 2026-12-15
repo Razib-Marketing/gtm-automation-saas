@@ -160,13 +160,26 @@ export async function onRequest(context: any) {
 
       const isAdmin = isUnlimitedAdminEmail(auth.email) || isUnlimitedAdminEmail(userRow?.email);
       const tier = isAdmin ? 'custom' : (userRow?.subscription_tier || 'free');
+      const isFreePersonal = tier === 'free' && (!sharedOwnerId || sharedOwnerId === userId);
 
-      // Allow shared editors/admins on an active project even if their personal account is free
-      if (tier === 'free' && !sharedOwnerId) {
-        return new Response(JSON.stringify({
-          error: 'An active paid subscription (Pro or Custom) is required to activate GA4 anomaly monitors. Please choose a plan in Billing.',
-          requiresUpgrade: true
-        }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+      // Free users receive 1 active GA4 Observer monitor (daily, single recipient);
+      // block creating a 2nd active monitor while allowing edits to their existing one.
+      if (isFreePersonal && !id) {
+        const activeRow: any = await env.DB.prepare(
+          "SELECT COUNT(*) as cnt FROM ga4_monitors WHERE user_id = ? AND (status IS NULL OR status = 'active')"
+        )
+          .bind(userId)
+          .first();
+        if (Number(activeRow?.cnt || 0) >= 1) {
+          return new Response(
+            JSON.stringify({
+              error:
+                'Free plan includes 1 active GA4 Observer monitor. Edit your existing monitor or upgrade to Pro for up to 10 monitors.',
+              requiresUpgrade: true
+            }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
       }
 
       let alertEmail = body.alertEmail;
@@ -240,6 +253,32 @@ export async function onRequest(context: any) {
         : defaultTimezone;
       const rawFreq = typeof body.scheduleFrequency === 'string' ? body.scheduleFrequency.toLowerCase().trim() : 'daily';
       const resolvedScheduleFrequency = ['daily', 'weekly', 'monthly'].includes(rawFreq) ? rawFreq : 'daily';
+      if (isFreePersonal) {
+        const recipientList = alertEmail
+          .split(',')
+          .map((e: string) => e.trim())
+          .filter(Boolean);
+        if (recipientList.length > 1) {
+          return new Response(
+            JSON.stringify({
+              error:
+                'Free plan supports 1 email alert recipient. Remove extra recipients or upgrade to Pro for multi-email anomaly alerts.',
+              requiresUpgrade: true
+            }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (resolvedScheduleFrequency !== 'daily') {
+          return new Response(
+            JSON.stringify({
+              error:
+                'Free plan includes Daily automated health checks. Upgrade to Pro for Weekly and Monthly schedules.',
+              requiresUpgrade: true
+            }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      }
       const resolvedWebsiteType = typeof body.websiteType === 'string' && body.websiteType.trim()
         ? body.websiteType.trim()
         : 'general';

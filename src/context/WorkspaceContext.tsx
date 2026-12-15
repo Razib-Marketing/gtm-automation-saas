@@ -211,7 +211,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ]);
 
       const nextTier = (meRes.ok && meData?.subscription_tier) ? meData.subscription_tier : 'free';
-      const nextLimit = (meRes.ok && meData?.subscription_tier) ? Number(meData.workspace_limit || 0) : 0;
+      const nextLimit = (meRes.ok && meData?.subscription_tier) ? Number(meData.workspace_limit || (meData.subscription_tier === 'free' ? 1 : 0)) : 1;
       const nextUnlimited = (meRes.ok && meData?.subscription_tier) ? Boolean(meData.is_unlimited) : false;
       const nextPolarCust = (meRes.ok && meData?.subscription_tier) ? Boolean(meData.has_polar_customer) : false;
       const nextShared = Boolean(meData?.has_shared_access);
@@ -498,10 +498,6 @@ export const SubscriptionGate: React.FC<{
 
   if (!isSandboxMode && session?.currentTask?.key === 'choose-organization') {
     return <Navigate to="/choose-organization" replace />;
-  }
-
-  if (!allowFree && !hasActiveSubscription && !hasSharedAccess && !orgId && organizations.length === 0 && projects.length === 0) {
-    return <Navigate to="/billing?reason=subscription_required" replace />;
   }
 
   return <>{children}</>;

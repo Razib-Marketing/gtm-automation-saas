@@ -792,11 +792,13 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
       return;
     }
 
-    // Tier validations: Paid plan required to deploy
+    // Tier validations: Free tier allows Base GA4 Config + Basic & Outbound Clicks on 1 distinct GTM account
     if (userTier === 'free') {
-      alert("A paid subscription (Pro or Custom) is required to deploy tracking recipes to Google Tag Manager. Please choose a plan in Billing.");
-      window.location.href = '/billing';
-      return;
+      const hasDisallowedModule = Array.from(selectedModules).some((id) => !id.startsWith('basic_'));
+      if (hasDisallowedModule || customEventsList.length > 0) {
+        alert("Free plan includes Base GA4 Config and Basic & Outbound Clicks tracking. Upgrade to Pro for premium tracking modules and custom form events.");
+        return;
+      }
     }
 
     if (userTier === 'pro' && deploymentCount >= 10) {
@@ -1087,50 +1089,25 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
         </motion.div>
 
         {userTier === 'free' && (
-          <div style={{
-            background: 'linear-gradient(90deg, rgba(79, 70, 229, 0.15) 0%, rgba(0, 240, 255, 0.15) 100%)',
-            border: '1px solid rgba(0, 240, 255, 0.35)',
-            borderRadius: '14px',
-            padding: '1.25rem 1.5rem',
-            marginBottom: '1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '1rem',
-            flexWrap: 'wrap',
-            boxShadow: '0 4px 20px rgba(0, 240, 255, 0.08)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-              <div style={{ background: 'rgba(0, 240, 255, 0.15)', padding: '0.5rem', borderRadius: '10px', display: 'flex' }}>
-                <Sparkles size={22} color="#00F0FF" />
+          <div className="free-tier-banner">
+            <div className="free-tier-banner-main">
+              <div className="free-tier-banner-icon">
+                <Sparkles size={20} />
               </div>
               <div>
-                <p style={{ margin: 0, color: '#FFFFFF', fontWeight: 700, fontSize: '1rem' }}>
-                  Free Plan: 5 GTM Workspace Audits Included
+                <p className="free-tier-banner-title">
+                  Free Plan Active — 1 GTM Account &amp; Basic Tracking Included
                 </p>
-                <p style={{ margin: '0.25rem 0 0 0', color: '#9CA3AF', fontSize: '0.875rem' }}>
-                  {recentAudits.length >= 5 
-                    ? 'You have used all 5 of your free workspace audits. Upgrade to Pro for unlimited audits & automated deployments.'
-                    : `You have ${Math.max(0, 5 - recentAudits.length)} of 5 free GTM audits remaining. Upgrade to Pro for automated deployments.`
+                <p className="free-tier-banner-desc">
+                  {recentAudits.length >= 5
+                    ? 'Includes Base GA4 Config & Basic/Outbound Clicks (1 GTM account). You have used all 5 free GTM audits — upgrade to Pro for unlimited audits & all modules.'
+                    : `Includes Base GA4 Config, Basic & Outbound Clicks (1 GTM account), and ${Math.max(0, 5 - recentAudits.length)} of 5 free GTM workspace audits remaining. Upgrade to Pro for all premium modules and up to 10 accounts.`
                   }
                 </p>
               </div>
             </div>
-            <Link to="/billing" style={{
-              background: 'linear-gradient(135deg, #00F0FF 0%, #4F46E5 100%)',
-              color: '#FFFFFF',
-              padding: '0.65rem 1.4rem',
-              borderRadius: '8px',
-              fontWeight: 700,
-              fontSize: '0.9rem',
-              textDecoration: 'none',
-              whiteSpace: 'nowrap',
-              boxShadow: '0 2px 12px rgba(0, 240, 255, 0.35)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}>
-              Choose a Plan &rarr;
+            <Link to="/billing" className="free-tier-banner-cta">
+              Upgrade to Pro &rarr;
             </Link>
           </div>
         )}
@@ -1467,7 +1444,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                                   const renderModule = (m: any, isSubModule = false) => {
                                     const isSelected = selectedModules.has(m.id);
                                     const isDeployed = deployedModules.has(m.id);
-                                    const isLocked = userTier === 'free';
+                                    const isLocked = userTier === 'free' && !m.id.startsWith('basic_');
                                   const isGroup = !!m.subModules;
                                   const isExpanded = isGroup && expandedGroups.has(m.id);
                                   const hasSelectedSub = isGroup && m.subModules.some((sub: any) => selectedModules.has(sub.id));
@@ -1628,18 +1605,22 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                       {category === 'Website Builders & General' && (
                         <div style={{ marginTop: '1.5rem', padding: '1rem', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', border: '1px dashed rgba(255,255,255,0.1)' }}>
                           <label className="module-label" style={{ display: 'block', margin: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', marginBottom: '0.5rem' }}>
-                              <FileText className="w-4 h-4 mr-2 text-gray-400" />
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                              <FileText className="w-4 h-4 text-gray-400" />
                               <span style={{ fontWeight: 600 }}>Custom Form Event Names (Optional)</span>
+                              {userTier === 'free' && (
+                                <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 600, background: 'rgba(0, 240, 255, 0.1)', color: '#00F0FF', padding: '2px 6px', borderRadius: '4px' }}>Pro</span>
+                              )}
                             </div>
                             <div className="input-wrapper" style={{ maxWidth: '100%', marginTop: '0.5rem' }}>
                               <input 
                                 type="text" 
-                                placeholder="e.g. Event rfp, Newsletter submit" 
+                                placeholder={userTier === 'free' ? 'Upgrade to Pro to deploy custom form events' : 'e.g. Event rfp, Newsletter submit'}
                                 value={customFormEventsText}
                                 onChange={(e) => setCustomFormEventsText(e.target.value)}
+                                disabled={userTier === 'free'}
                                 className="module-input"
-                                style={{ paddingLeft: '1rem' }}
+                                style={{ paddingLeft: '1rem', opacity: userTier === 'free' ? 0.55 : 1, cursor: userTier === 'free' ? 'not-allowed' : undefined }}
                               />
                             </div>
                             <span className="mod-desc" style={{ display: 'block', marginTop: '0.75rem', color: '#94a3b8' }}>

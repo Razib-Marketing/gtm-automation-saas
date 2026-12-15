@@ -134,9 +134,15 @@ export default function Pricing() {
             </ul>
             
             {isSignedIn ? (
-              <button className="checkout-btn muted" disabled={currentTier === 'free'}>
-                {currentTier === 'free' ? 'Active' : 'Downgrade'}
-              </button>
+              currentTier === 'free' ? (
+                <Link to="/organization" className="checkout-btn muted" style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}>
+                  Open Free Workspace &rarr;
+                </Link>
+              ) : (
+                <button className="checkout-btn muted" disabled>
+                  Downgrade
+                </button>
+              )
             ) : (
               <Link to="/sign-up" className="checkout-btn muted" style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}>
                 Get Started Free

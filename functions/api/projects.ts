@@ -497,23 +497,34 @@ export async function onRequest(context: any) {
       }
 
       let orgName: string | null = null;
+      let enforceFreeCap = true;
       if (organizationId) {
         const orgAccess = await resolveOrganizationAccess(env.DB, auth, organizationId);
         if (!orgAccess || !canEditProject(orgAccess.role)) {
           return json({ error: 'You do not have permission to create projects in this organization.' }, 403);
         }
         orgName = orgAccess.organization.name;
-      } else {
+        enforceFreeCap = orgAccess.organization.owner_user_id === userId;
+      }
+
+      if (enforceFreeCap) {
         const { tier } = await resolveUserTier(env.DB, userId, auth.email);
         if (tier === 'free') {
-          return json(
-            {
-              error:
-                'An active paid subscription (Pro or Custom) is required to create projects. Please select a plan in Billing first.',
-              requiresUpgrade: true
-            },
-            403
-          );
+          const countRow: any = await env.DB.prepare(
+            "SELECT COUNT(*) as cnt FROM projects WHERE user_id = ? AND (status IS NULL OR status = 'active')"
+          )
+            .bind(userId)
+            .first();
+          if (Number(countRow?.cnt || 0) >= 1) {
+            return json(
+              {
+                error:
+                  'Free plan is limited to 1 active project workspace (1 GTM account). Upgrade to Pro for up to 10 isolated workspaces.',
+                requiresUpgrade: true
+              },
+              403
+            );
+          }
         }
       }
 

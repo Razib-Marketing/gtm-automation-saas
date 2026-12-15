@@ -101,7 +101,7 @@ export const Analytics: React.FC<AnalyticsProps> = ({ project }) => {
     fetchData();
   }, [user, isLoaded, project, isSandboxMode, ctxTier, getToken]);
 
-  const limit = userTier === 'free' ? 5 : userTier === 'pro' ? 10 : 999;
+  const limit = userTier === 'free' ? 1 : userTier === 'pro' ? 10 : 999;
   const progressPercent = Math.min((deploymentCount / limit) * 100, 100);
 
   const totalTags = recentAudits.reduce((acc, curr) => acc + (Number(curr.tagCount) || 0), 0);

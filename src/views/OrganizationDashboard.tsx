@@ -165,7 +165,7 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
   );
   const canCreateInCurrentView = scopedOrg
     ? scopedOrg.role !== 'viewer'
-    : hasActiveSubscription || organizations.some((o) => o.role !== 'viewer');
+    : hasActiveSubscription || organizations.some((o) => o.role !== 'viewer') || userTier === 'free';
 
   const visibleTrashedProjects = useMemo(() => {
     if (scopedOrg) {
@@ -850,6 +850,28 @@ const handleBulkAssignOrg = async () => {
             </motion.div>
           );
         })()}
+
+        {/* Free Tier Allowance Banner */}
+        {userTier === 'free' && !scopedOrg && !isTrashView && (
+          <div className="free-tier-banner">
+            <div className="free-tier-banner-main">
+              <div className="free-tier-banner-icon">
+                <Sparkles size={20} />
+              </div>
+              <div>
+                <p className="free-tier-banner-title">
+                  Free Plan Active — {personalCount}/1 Project Workspace
+                </p>
+                <p className="free-tier-banner-desc">
+                  Includes Base GA4 Config, Basic &amp; Outbound Tracking (1 GTM account), 1 GA4 Observer Monitor (daily, 1 email recipient), and 5 GTM workspace audits.
+                </p>
+              </div>
+            </div>
+            <Link to="/billing" className="free-tier-banner-cta">
+              Upgrade to Pro &rarr;
+            </Link>
+          </div>
+        )}
 
         {/* Org KPI Strip */}
         <div className="org-kpi-grid">

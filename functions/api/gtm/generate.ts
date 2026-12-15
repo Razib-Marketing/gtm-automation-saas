@@ -392,10 +392,67 @@ export async function onRequest(context) {
     const tier = isAdmin ? 'custom' : (userRow?.subscription_tier || 'free');
 
     if (tier === 'free') {
-      return new Response(JSON.stringify({ 
-        error: 'An active paid subscription (Pro or Custom) is required to deploy tracking recipes. Please choose a plan on our pricing page.',
-        requiresUpgrade: true
-      }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+      const hasDisallowedModule = moduleIds.some(
+        (id: any) => typeof id !== 'string' || !id.startsWith('basic_')
+      );
+      const hasCustomForms = Array.isArray(customFormEvents) && customFormEvents.length > 0;
+      if (hasDisallowedModule || hasCustomForms) {
+        return new Response(
+          JSON.stringify({
+            error:
+              'Free plan includes Base GA4 Config and Basic & Outbound Clicks tracking. Upgrade to Pro to deploy premium tracking modules and custom form events.',
+            requiresUpgrade: true
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const targetAccountId = String(containerPath || '').match(/^accounts\/(\d+)\//)?.[1] || '';
+      try {
+        await env.DB.prepare(
+          `CREATE TABLE IF NOT EXISTS user_deployed_accounts (
+            user_id TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, account_id)
+          )`
+        ).run();
+
+        const rowsRes: any = await env.DB.prepare(
+          'SELECT account_id FROM user_deployed_accounts WHERE user_id = ?'
+        )
+          .bind(clerkUserId)
+          .all();
+        let deployedAccountIds = (rowsRes?.results || [])
+          .map((r: any) => String(r?.account_id || '').trim())
+          .filter(Boolean);
+
+        if (deployedAccountIds.length === 0) {
+          const projAcctRes: any = await env.DB.prepare(
+            "SELECT DISTINCT gtm_account_id FROM projects WHERE user_id = ? AND (status IS NULL OR status = 'active') AND gtm_account_id IS NOT NULL AND gtm_account_id != ''"
+          )
+            .bind(clerkUserId)
+            .all();
+          deployedAccountIds = (projAcctRes?.results || [])
+            .map((r: any) => String(r?.gtm_account_id || '').trim())
+            .filter(Boolean);
+        }
+
+        if (
+          deployedAccountIds.length >= 1 &&
+          targetAccountId &&
+          !deployedAccountIds.includes(targetAccountId)
+        ) {
+          return new Response(
+            JSON.stringify({
+              error:
+                'Free plan is limited to 1 GTM account. You can re-deploy to your connected GTM account anytime, or upgrade to Pro for up to 10 GTM accounts.',
+              requiresUpgrade: true
+            }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      } catch (_) {}
     }
 
     const accessToken = await getGoogleAccessToken(env, request);

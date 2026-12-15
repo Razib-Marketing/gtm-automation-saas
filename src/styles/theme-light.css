@@ -2852,3 +2852,292 @@ html[data-theme="light"] .deployment-terminal {
 html[data-theme="light"] .deployment-terminal .log-msg {
   color: #E2E8F0 !important;
 }
+
+/* Audit Modals (GTM + GA4 First Report Screen & Full View) */
+html[data-theme="light"] .audit-pdf-header {
+  border-bottom-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] .audit-pdf-logo {
+  color: #0F172A;
+}
+
+html[data-theme="light"] .audit-pdf-logo span {
+  color: #007A87;
+}
+
+html[data-theme="light"] .audit-pdf-gtm-id {
+  background-color: #F1F5F9;
+  color: #334155;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] .audit-loading {
+  color: #475569;
+}
+
+html[data-theme="light"] .audit-loading .spinner {
+  border-color: rgba(0, 122, 135, 0.2);
+  border-top-color: #007A87;
+}
+
+html[data-theme="light"] .health-score-container {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .health-score-info h2 {
+  color: #0F172A;
+}
+
+html[data-theme="light"] .health-score-info p {
+  color: #475569;
+}
+
+html[data-theme="light"] .circle-bg {
+  stroke: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .health-circle-wrapper.health-good .percentage {
+  color: #059669 !important;
+}
+
+html[data-theme="light"] .health-circle-wrapper.health-good .circle {
+  stroke: #059669 !important;
+}
+
+html[data-theme="light"] .health-circle-wrapper.health-warn .percentage {
+  color: #B45309 !important;
+}
+
+html[data-theme="light"] .health-circle-wrapper.health-warn .circle {
+  stroke: #D97706 !important;
+}
+
+html[data-theme="light"] .health-circle-wrapper.health-bad .percentage {
+  color: #DC2626 !important;
+}
+
+html[data-theme="light"] .health-circle-wrapper.health-bad .circle {
+  stroke: #DC2626 !important;
+}
+
+html[data-theme="light"] .audit-accent-icon {
+  color: #007A87 !important;
+}
+
+html[data-theme="light"] .audit-demo-banner {
+  background: #E6F6F8;
+  border-color: #8FD3DC;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .ga4-int-item.linked {
+  background: #ECFDF5;
+  border-color: rgba(5, 150, 105, 0.28);
+}
+
+html[data-theme="light"] .ga4-int-item.missing {
+  background: #FFFBEB;
+  border-color: rgba(217, 119, 6, 0.28);
+}
+
+html[data-theme="light"] .ga4-int-item.missing .ga4-int-status {
+  color: #B45309;
+  background: rgba(217, 119, 6, 0.14);
+}
+
+html[data-theme="light"] .ga4-int-item.unavailable {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .ga4-int-item.unavailable .ga4-int-status {
+  color: #475569;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .ga4-int-summary {
+  color: #475569;
+}
+
+html[data-theme="light"] .issue-item {
+  background-color: #F8FAFC;
+  border-left-color: #64748B;
+}
+
+html[data-theme="light"] .critical-issues .issue-item {
+  background-color: #FEF2F2;
+  border-left-color: #DC2626;
+}
+
+html[data-theme="light"] .moderate-issues .issue-item {
+  background-color: #FFFBEB;
+  border-left-color: #D97706;
+}
+
+html[data-theme="light"] .passed-issues .issue-item {
+  background-color: #ECFDF5;
+  border-left-color: #059669;
+}
+
+html[data-theme="light"] .issue-item p {
+  color: #334155;
+}
+
+html[data-theme="light"] .ga4-evidence-chip {
+  background: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+
+html[data-theme="light"] .ga4-mini-table-wrap {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .ga4-mini-table th {
+  background: #F8FAFC;
+  color: #475569;
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .ga4-mini-table td {
+  color: #0F172A;
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .ga4-flag-danger {
+  color: #DC2626 !important;
+}
+
+html[data-theme="light"] .ga4-flag-warn {
+  color: #B45309 !important;
+}
+
+html[data-theme="light"] .ga4-flag-ok {
+  color: #047857 !important;
+}
+
+html[data-theme="light"] .audit-pdf-footer-greeting {
+  border-top-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] .audit-pdf-footer-greeting p {
+  color: #475569;
+}
+
+html[data-theme="light"] .audit-modal-bottom-actions {
+  border-top-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .btn-close-bottom {
+  background-color: #F1F5F9;
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="light"] .btn-close-bottom:hover {
+  background-color: #E2E8F0;
+}
+
+/* Free Tier Plan Banner (Light Mode — Observer Teal) */
+html[data-theme="light"] .free-tier-banner {
+  background: linear-gradient(90deg, #E6F6F8 0%, #F0F9FF 100%);
+  border-color: #8FD3DC;
+  box-shadow: 0 4px 16px rgba(0, 122, 135, 0.08);
+}
+
+html[data-theme="light"] .free-tier-banner-icon {
+  background: rgba(0, 122, 135, 0.14);
+  color: #007A87;
+}
+
+html[data-theme="light"] .free-tier-banner-title {
+  color: #0F172A;
+}
+
+html[data-theme="light"] .free-tier-banner-desc {
+  color: #475569;
+}
+
+html[data-theme="light"] .free-tier-banner-cta {
+  background: linear-gradient(135deg, #007A87 0%, #006E7A 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(0, 122, 135, 0.25);
+}
+
+/* Onboarding Searchable GA4 & GTM ID Pickers (Light Mode) */
+html[data-theme="light"] .onboarding-search-icon {
+  color: #64748B;
+}
+
+html[data-theme="light"] .onboarding-selected-pill {
+  background: #E6F6F8;
+  border-color: #8FD3DC;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .onboarding-selected-pill svg {
+  color: #007A87;
+}
+
+html[data-theme="light"] .onboarding-pill-clear {
+  border-color: rgba(15, 23, 42, 0.16);
+  background: #FFFFFF;
+  color: #475569;
+}
+
+html[data-theme="light"] .onboarding-pill-clear:hover {
+  background: #FEF2F2;
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #DC2626;
+}
+
+html[data-theme="light"] .onboarding-match-meta,
+html[data-theme="light"] .onboarding-picker-count,
+html[data-theme="light"] .onboarding-picker-id {
+  color: #64748B;
+}
+
+html[data-theme="light"] .onboarding-quick-select-btn {
+  border-color: #8FD3DC;
+  background: #E6F6F8;
+  color: #006E7A;
+}
+
+html[data-theme="light"] .onboarding-quick-select-btn:hover {
+  background: #D1EFF3;
+}
+
+html[data-theme="light"] .onboarding-empty-box,
+html[data-theme="light"] .onboarding-picker-empty {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #475569;
+}
+
+html[data-theme="light"] .onboarding-picker-column {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .onboarding-picker-col-label,
+html[data-theme="light"] .onboarding-picker-title {
+  color: #0F172A;
+}
+
+html[data-theme="light"] .onboarding-picker-card {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .onboarding-picker-card:hover {
+  border-color: #007A87;
+  background: #F8FAFC;
+}
+
+html[data-theme="light"] .onboarding-picker-card.is-selected {
+  border-color: #007A87;
+  background: #E6F6F8;
+}

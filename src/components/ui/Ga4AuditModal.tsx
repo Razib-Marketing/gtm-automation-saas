@@ -54,6 +54,7 @@ export const Ga4AuditModal = ({
 
   const healthScore = auditReport?.healthScore ?? 0;
   const healthColor = healthScore >= 90 ? '#4ADE80' : healthScore >= 70 ? '#FACC15' : '#F87171';
+  const healthClass = healthScore >= 90 ? 'health-good' : healthScore >= 70 ? 'health-warn' : 'health-bad';
   const healthText =
     healthScore >= 90
       ? 'Perfect Tracking Health'
@@ -221,21 +222,13 @@ export const Ga4AuditModal = ({
             </div>
 
             {auditReport.isDemo && (
-              <div style={{
-                marginBottom: '1.5rem',
-                padding: '0.65rem 1rem',
-                borderRadius: '0.6rem',
-                background: 'rgba(0, 240, 255, 0.08)',
-                border: '1px solid rgba(0, 240, 255, 0.25)',
-                color: '#67E8F9',
-                fontSize: '0.82rem'
-              }}>
+              <div className="audit-demo-banner">
                 <strong>Demo Audit Snapshot:</strong> Simulated hospitality GA4 telemetry exercising all 22 automated audit checks locally.
               </div>
             )}
 
             <div className="health-score-container">
-              <div className="health-circle-wrapper">
+              <div className={`health-circle-wrapper ${healthClass}`}>
                 <svg viewBox="0 0 36 36" className="health-circle">
                   <path
                     className="circle-bg"
@@ -289,7 +282,7 @@ export const Ga4AuditModal = ({
             {integrations.length > 0 && (
               <div className="issues-section">
                 <h3 className="issues-title">
-                  <Link2 className="w-5 h-5" style={{ color: '#00F0FF' }} />
+                  <Link2 className="w-5 h-5 audit-accent-icon" />
                   Integrations &amp; Product Connections ({integrations.filter(i => i.status === 'linked').length}/{integrations.length} Linked)
                 </h3>
                 <div className="ga4-integrations-mini-grid">
@@ -411,7 +404,7 @@ export const Ga4AuditModal = ({
                 {referrals.length > 0 && (
                   <div>
                     <h3 className="issues-title">
-                      <Globe className="w-5 h-5" style={{ color: '#00F0FF' }} />
+                      <Globe className="w-5 h-5 audit-accent-icon" />
                       Top Referral Sources &amp; Cross-Domain Diagnosis
                     </h3>
                     <div className="ga4-mini-table-wrap" tabIndex={0} role="region" aria-label="Top Referral Sources Table">
@@ -432,7 +425,7 @@ export const Ga4AuditModal = ({
                               <td>{(r.sessions || 0).toLocaleString()}</td>
                               <td>{(r.keyEvents || 0).toLocaleString()}</td>
                               <td>${(r.revenue || 0).toFixed(2)}</td>
-                              <td style={{ color: r.flag !== 'normal' ? '#F87171' : '#34D399', fontWeight: 600 }}>
+                              <td className={r.flag !== 'normal' ? 'ga4-flag-danger' : 'ga4-flag-ok'} style={{ fontWeight: 600 }}>
                                 {r.flag === 'self_referral'
                                   ? 'Self-Referral Leak'
                                   : r.flag === 'booking_engine'
@@ -466,7 +459,7 @@ export const Ga4AuditModal = ({
                         <tbody>
                           {channels.slice(0, 8).map((c, idx) => (
                             <tr key={idx}>
-                              <td style={{ color: c.flag === 'unassigned' ? '#F87171' : '#E5E7EB' }}>
+                              <td className={c.flag === 'unassigned' ? 'ga4-flag-danger' : undefined}>
                                 <strong>{c.channel}</strong>
                               </td>
                               <td>{(c.sessions || 0).toLocaleString()}</td>
@@ -500,10 +493,10 @@ export const Ga4AuditModal = ({
                               <td><strong>{ke.eventName}</strong></td>
                               <td>{ke.countingMethod}</td>
                               <td>{(ke.count30d || 0).toLocaleString()}</td>
-                              <td style={{
-                                color: ke.status === 'noisy' ? '#F87171' : ke.status === 'inactive' ? '#FACC15' : '#34D399',
-                                fontWeight: 600
-                              }}>
+                              <td
+                                className={ke.status === 'noisy' ? 'ga4-flag-danger' : ke.status === 'inactive' ? 'ga4-flag-warn' : 'ga4-flag-ok'}
+                                style={{ fontWeight: 600 }}
+                              >
                                 {ke.status === 'noisy' ? 'Noisy Non-Conversion' : ke.status === 'inactive' ? 'Inactive (0 in 30d)' : 'Firing Normally'}
                               </td>
                             </tr>

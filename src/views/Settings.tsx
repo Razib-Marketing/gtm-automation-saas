@@ -304,12 +304,20 @@ export const Settings = () => {
                         {isFree && (
                           <>
                             <div className="feature-item">
-                              <AlertCircle size={16} className="text-yellow-400" />
-                              <span>Basic modules only (Base GA4, Phone, Email)</span>
+                              <CheckCircleIcon color="#00F0FF" />
+                              <span>Base GA4 Config &amp; Basic/Outbound Clicks</span>
                             </div>
                             <div className="feature-item">
-                              <AlertCircle size={16} className="text-yellow-400" />
-                              <span>Limited deployments</span>
+                              <CheckCircleIcon color="#00F0FF" />
+                              <span>1 GTM Account / Project Workspace</span>
+                            </div>
+                            <div className="feature-item">
+                              <CheckCircleIcon color="#00F0FF" />
+                              <span>1 GA4 Observer Monitor (Daily, 1 Email Recipient)</span>
+                            </div>
+                            <div className="feature-item">
+                              <CheckCircleIcon color="#00F0FF" />
+                              <span>5 GTM Workspace Audits</span>
                             </div>
                           </>
                         )}
@@ -347,7 +355,7 @@ export const Settings = () => {
                         <div className="usage-stats">
                           <span className="usage-count">{deploymentCount}</span>
                           <span className="usage-limit">
-                            / {isFree ? 'Limited' : isUnlimited ? 'Unlimited' : workspaceLimit > 0 ? workspaceLimit : isCustom ? 'Custom' : proLimit} Workspaces
+                            / {isFree ? '1' : isUnlimited ? 'Unlimited' : workspaceLimit > 0 ? workspaceLimit : isCustom ? 'Custom' : proLimit} Workspaces
                           </span>
                         </div>
                         
@@ -356,8 +364,12 @@ export const Settings = () => {
                             <div 
                               className="progress-bar-fill" 
                               style={{ 
-                                width: isFree ? '100%' : `${Math.min((deploymentCount / proLimit) * 100, 100)}%`,
-                                backgroundColor: isFree ? '#EF4444' : (deploymentCount >= proLimit ? '#EF4444' : '#00F0FF')
+                                width: isFree
+                                  ? `${Math.min((deploymentCount / 1) * 100, 100)}%`
+                                  : `${Math.min((deploymentCount / proLimit) * 100, 100)}%`,
+                                backgroundColor: isFree
+                                  ? (deploymentCount >= 1 ? '#EF4444' : '#00F0FF')
+                                  : (deploymentCount >= proLimit ? '#EF4444' : '#00F0FF')
                               }}
                             ></div>
                           </div>

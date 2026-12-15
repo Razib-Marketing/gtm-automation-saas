@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useAuth, useUser } from '@clerk/react';
-import { useNavigate, useLocation } from '../lib/router';
+import { useNavigate, useLocation, Link } from '../lib/router';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -20,7 +20,9 @@ import {
   Sparkles,
   Globe,
   ShieldCheck,
-  Clock
+  Clock,
+  Search,
+  X
 } from 'lucide-react';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { PageTransition } from '../components/ui/PageTransition';
@@ -65,7 +67,7 @@ export const ProjectOnboarding: React.FC = () => {
   const { user } = useUser();
   const navigate = useNavigate();
   const location = useLocation();
-  const { isSandboxMode, googleConnected, organizations, activeOrgId, activeClerkMirrorOrg, refreshWorkspace } = useWorkspace();
+  const { isSandboxMode, googleConnected, organizations, activeOrgId, activeClerkMirrorOrg, refreshWorkspace, userTier } = useWorkspace();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
@@ -93,6 +95,9 @@ export const ProjectOnboarding: React.FC = () => {
   const [selectedGtmAccountId, setSelectedGtmAccountId] = useState('');
   const [selectedGtmContainerId, setSelectedGtmContainerId] = useState('');
   const [selectedGtmWorkspaceId, setSelectedGtmWorkspaceId] = useState('');
+  const [gtmAccountSearch, setGtmAccountSearch] = useState('');
+  const [gtmContainerSearch, setGtmContainerSearch] = useState('');
+  const [gtmWorkspaceSearch, setGtmWorkspaceSearch] = useState('');
   const [measurementId, setMeasurementId] = useState('');
   const [loadingGtm, setLoadingGtm] = useState(false);
 
@@ -112,6 +117,7 @@ export const ProjectOnboarding: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [upgradeRequired, setUpgradeRequired] = useState(false);
 
   const params = new URLSearchParams(location.search);
   const justCheckedOut = params.get('checkout') === 'success';
@@ -340,12 +346,55 @@ export const ProjectOnboarding: React.FC = () => {
   }, [websiteType, recommendedIdSet]);
 
   const filteredGa4Props = useMemo(() => {
-    if (!ga4Search.trim()) return ga4Properties;
-    const q = ga4Search.toLowerCase();
-    return ga4Properties.filter(
-      (p) => (p.displayName || '').toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q)
-    );
+    const raw = ga4Search.trim().toLowerCase();
+    if (!raw) return ga4Properties;
+    const stripped = raw.replace(/^properties\//, '');
+    return ga4Properties.filter((p) => {
+      const nameStr = String(p.name || '').toLowerCase();
+      const idOnly = nameStr.replace(/^properties\//, '');
+      return (
+        (p.displayName || '').toLowerCase().includes(raw) ||
+        nameStr.includes(raw) ||
+        idOnly.includes(stripped)
+      );
+    });
   }, [ga4Properties, ga4Search]);
+
+  const directGa4QueryId = useMemo(() => {
+    const cleaned = ga4Search.trim().replace(/^properties\//i, '');
+    return /^\d{5,}$/.test(cleaned) ? `properties/${cleaned}` : '';
+  }, [ga4Search]);
+
+  const filteredGtmAccounts = useMemo(() => {
+    const q = gtmAccountSearch.trim().toLowerCase();
+    if (!q) return gtmAccounts;
+    return gtmAccounts.filter(
+      (acc) =>
+        (acc.name || '').toLowerCase().includes(q) ||
+        String(acc.accountId || '').toLowerCase().includes(q)
+    );
+  }, [gtmAccounts, gtmAccountSearch]);
+
+  const filteredGtmContainers = useMemo(() => {
+    const q = gtmContainerSearch.trim().toLowerCase();
+    if (!q) return gtmContainers;
+    return gtmContainers.filter(
+      (c) =>
+        (c.name || '').toLowerCase().includes(q) ||
+        String(c.publicId || '').toLowerCase().includes(q) ||
+        String(c.containerId || '').toLowerCase().includes(q)
+    );
+  }, [gtmContainers, gtmContainerSearch]);
+
+  const filteredGtmWorkspaces = useMemo(() => {
+    const q = gtmWorkspaceSearch.trim().toLowerCase();
+    if (!q) return gtmWorkspaces;
+    return gtmWorkspaces.filter(
+      (w) =>
+        (w.name || '').toLowerCase().includes(q) ||
+        String(w.workspaceId || '').toLowerCase().includes(q)
+    );
+  }, [gtmWorkspaces, gtmWorkspaceSearch]);
 
   const selectedGa4Obj = ga4Properties.find((p) => p.name === selectedGa4PropertyId);
   const selectedGtmAccountObj = gtmAccounts.find((a) => a.accountId === selectedGtmAccountId);
@@ -422,6 +471,7 @@ export const ProjectOnboarding: React.FC = () => {
 
   const handleCreateProject = async () => {
     setErrorMsg('');
+    setUpgradeRequired(false);
     if (!projectName.trim()) {
       setErrorMsg('Please enter a project name in Step 1.');
       setStep(1);
@@ -535,6 +585,9 @@ export const ProjectOnboarding: React.FC = () => {
       const projData = await projRes.json().catch(() => ({}));
 
       if (!projRes.ok || !projData?.project?.id) {
+        if (projData?.requiresUpgrade) {
+          setUpgradeRequired(true);
+        }
         throw new Error(projData.error || 'Failed to create project');
       }
 
@@ -542,10 +595,12 @@ export const ProjectOnboarding: React.FC = () => {
 
       // Create initial GA4 Observer monitors if GA4 property selected & rules requested
       if (payload.ga4PropertyId && ruleMode !== 'skip') {
-        const parsedRecipients = alertEmails
+        const rawRecipients = alertEmails
           .split(/[,;\s]+/)
           .map((e) => e.trim())
           .filter((e) => e.includes('@'));
+        const parsedRecipients = userTier === 'free' ? rawRecipients.slice(0, 1) : rawRecipients;
+        const resolvedFreq = userTier === 'free' ? 'daily' : scheduleFrequency;
 
         if (parsedRecipients.length > 0) {
           if (ruleMode === 'templates' && selectedTemplateIds.length > 0) {
@@ -568,7 +623,7 @@ export const ProjectOnboarding: React.FC = () => {
                   alertEmails: parsedRecipients,
                   scheduleTime,
                   scheduleTimezone,
-                  scheduleFrequency,
+                  scheduleFrequency: resolvedFreq,
                   websiteType
                 })
               }).catch(() => {});
@@ -597,7 +652,7 @@ export const ProjectOnboarding: React.FC = () => {
                 alertEmails: parsedRecipients,
                 scheduleTime,
                 scheduleTimezone,
-                scheduleFrequency,
+                scheduleFrequency: resolvedFreq,
                 websiteType
               })
             }).catch(() => {});
@@ -750,6 +805,8 @@ export const ProjectOnboarding: React.FC = () => {
             style={{
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
               gap: '0.65rem',
               padding: '0.9rem 1.15rem',
               borderRadius: '10px',
@@ -760,8 +817,15 @@ export const ProjectOnboarding: React.FC = () => {
               fontSize: '0.9rem'
             }}
           >
-            <AlertCircle size={18} style={{ flexShrink: 0 }} />
-            <span>{errorMsg}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <span>{errorMsg}</span>
+            </div>
+            {upgradeRequired && (
+              <Link to="/billing" className="free-tier-banner-cta" style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}>
+                Upgrade to Pro &rarr;
+              </Link>
+            )}
           </div>
         )}
 
@@ -985,15 +1049,51 @@ export const ProjectOnboarding: React.FC = () => {
                           Disconnect
                         </button>
                       </div>
-                      <input
-                        type="search"
-                        placeholder="Search GA4 properties..."
-                        value={ga4Search}
-                        onChange={(e) => setGa4Search(e.target.value)}
-                        className="module-input"
-                        style={{ maxWidth: '280px', padding: '0.5rem 0.85rem', fontSize: '0.85rem' }}
-                      />
+                      <div className="onboarding-search-wrap">
+                        <Search size={15} className="onboarding-search-icon" />
+                        <input
+                          type="search"
+                          placeholder="Search by Property Name or GA4 Property ID (e.g. 267467844)..."
+                          value={ga4Search}
+                          onChange={(e) => setGa4Search(e.target.value)}
+                          className="module-input onboarding-search-input"
+                        />
+                      </div>
                     </div>
+
+                    {selectedGa4PropertyId && (
+                      <div className="onboarding-selected-pill">
+                        <CheckCircle2 size={15} />
+                        <span>
+                          Selected GA4: <strong>{selectedGa4Obj?.displayName || selectedGa4PropertyId}</strong> ({selectedGa4PropertyId})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedGa4PropertyId('')}
+                          className="onboarding-pill-clear"
+                          aria-label="Clear selected GA4 property"
+                        >
+                          <X size={13} /> Clear
+                        </button>
+                      </div>
+                    )}
+
+                    {!loadingGa4 && ga4Properties.length > 0 && (
+                      <div className="onboarding-match-meta">
+                        <span>
+                          Showing {filteredGa4Props.length} of {ga4Properties.length} GA4 properties
+                        </span>
+                        {directGa4QueryId && filteredGa4Props.length === 1 && selectedGa4PropertyId !== filteredGa4Props[0].name && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedGa4PropertyId(filteredGa4Props[0].name)}
+                            className="onboarding-quick-select-btn"
+                          >
+                            Select Match ({filteredGa4Props[0].name})
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {loadingGa4 ? (
                       <div style={{ padding: '2.5rem', textAlign: 'center', color: '#9CA3AF' }}>
@@ -1001,8 +1101,20 @@ export const ProjectOnboarding: React.FC = () => {
                         <div>Loading your GA4 Properties...</div>
                       </div>
                     ) : filteredGa4Props.length === 0 ? (
-                      <div style={{ padding: '1.5rem', borderRadius: '10px', background: 'rgba(255,255,255,0.03)', color: '#9CA3AF', fontSize: '0.88rem' }}>
-                        No GA4 properties found matching your query. You can still proceed and link GA4 later from Project Settings.
+                      <div className="onboarding-empty-box">
+                        <div>
+                          No GA4 properties found matching your query. You can still proceed and link GA4 later from Project Settings.
+                        </div>
+                        {directGa4QueryId && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedGa4PropertyId(directGa4QueryId)}
+                            className="onboarding-quick-select-btn"
+                            style={{ marginTop: '0.75rem' }}
+                          >
+                            Use ID {directGa4QueryId} directly
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: '0.85rem', maxHeight: '290px', overflowY: 'auto' }}>
@@ -1013,19 +1125,12 @@ export const ProjectOnboarding: React.FC = () => {
                               key={prop.name}
                               type="button"
                               onClick={() => setSelectedGa4PropertyId(prop.name)}
-                              style={{
-                                textAlign: 'left',
-                                padding: '0.95rem 1rem',
-                                borderRadius: '10px',
-                                border: active ? '1px solid #00F0FF' : '1px solid rgba(255,255,255,0.09)',
-                                background: active ? 'rgba(0, 240, 255, 0.1)' : 'rgba(255,255,255,0.02)',
-                                cursor: 'pointer'
-                              }}
+                              className={`onboarding-picker-card${active ? ' is-selected' : ''}`}
                             >
-                              <div style={{ color: 'white', fontWeight: 700, fontSize: '0.9rem', marginBottom: '0.2rem' }}>
+                              <div className="onboarding-picker-title">
                                 {prop.displayName || prop.name}
                               </div>
-                              <div style={{ color: '#9CA3AF', fontSize: '0.76rem', fontFamily: 'monospace' }}>
+                              <div className="onboarding-picker-id">
                                 {prop.name}
                               </div>
                             </button>
@@ -1104,71 +1209,181 @@ export const ProjectOnboarding: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '1.15rem' }}>
-                    <div>
-                      <label style={{ display: 'block', color: '#E5E7EB', fontSize: '0.84rem', fontWeight: 600, marginBottom: '0.45rem' }}>
-                        GTM Account
-                      </label>
-                      <select
-                        value={selectedGtmAccountId}
-                        onChange={(e) => setSelectedGtmAccountId(e.target.value)}
-                        className="module-input"
-                        style={{ width: '100%' }}
-                        disabled={loadingGtm}
-                      >
-                        <option value="">Select GTM Account...</option>
-                        {gtmAccounts.map((acc) => (
-                          <option key={acc.accountId} value={acc.accountId}>
-                            {acc.name} ({acc.accountId})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+                    {(selectedGtmAccountObj || selectedGtmContainerObj || selectedGtmWorkspaceObj) && (
+                      <div className="onboarding-selected-pill">
+                        <CheckCircle2 size={15} />
+                        <span>
+                          Linked GTM:{' '}
+                          <strong>{selectedGtmAccountObj?.name || selectedGtmAccountId}</strong>
+                          {selectedGtmContainerObj && (
+                            <> &rarr; <strong>{selectedGtmContainerObj.name}</strong> ({selectedGtmContainerObj.publicId})</>
+                          )}
+                          {selectedGtmWorkspaceObj && (
+                            <> &rarr; <strong>{selectedGtmWorkspaceObj.name}</strong></>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedGtmAccountId('');
+                            setSelectedGtmContainerId('');
+                            setSelectedGtmWorkspaceId('');
+                            setGtmAccountSearch('');
+                            setGtmContainerSearch('');
+                            setGtmWorkspaceSearch('');
+                          }}
+                          className="onboarding-pill-clear"
+                        >
+                          <X size={13} /> Clear
+                        </button>
+                      </div>
+                    )}
 
-                    <div>
-                      <label style={{ display: 'block', color: '#E5E7EB', fontSize: '0.84rem', fontWeight: 600, marginBottom: '0.45rem' }}>
-                        GTM Container
-                      </label>
-                      <select
-                        value={selectedGtmContainerId}
-                        onChange={(e) => setSelectedGtmContainerId(e.target.value)}
-                        className="module-input"
-                        style={{ width: '100%' }}
-                        disabled={!selectedGtmAccountId || loadingGtm}
-                      >
-                        <option value="">Select Container...</option>
-                        {gtmContainers.map((c) => (
-                          <option key={c.containerId} value={c.containerId}>
-                            {c.name} ({c.publicId})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '1rem' }}>
+                      {/* 1. GTM Account Searchable Picker */}
+                      <div className="onboarding-picker-column">
+                        <div className="onboarding-picker-col-header">
+                          <label className="onboarding-picker-col-label">1. GTM Account</label>
+                          <span className="onboarding-picker-count">
+                            {filteredGtmAccounts.length} of {gtmAccounts.length}
+                          </span>
+                        </div>
+                        <div className="onboarding-search-wrap">
+                          <Search size={14} className="onboarding-search-icon" />
+                          <input
+                            type="search"
+                            placeholder="Search GTM Account by name or ID..."
+                            value={gtmAccountSearch}
+                            onChange={(e) => setGtmAccountSearch(e.target.value)}
+                            className="module-input onboarding-search-input"
+                            disabled={loadingGtm}
+                          />
+                        </div>
+                        <div className="onboarding-picker-scroll">
+                          {gtmAccounts.length === 0 ? (
+                            <div className="onboarding-picker-empty">No GTM accounts found.</div>
+                          ) : filteredGtmAccounts.length === 0 ? (
+                            <div className="onboarding-picker-empty">No matching GTM accounts.</div>
+                          ) : (
+                            filteredGtmAccounts.map((acc) => {
+                              const active = selectedGtmAccountId === acc.accountId;
+                              return (
+                                <button
+                                  key={acc.accountId}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedGtmAccountId(acc.accountId);
+                                    setGtmContainerSearch('');
+                                    setGtmWorkspaceSearch('');
+                                  }}
+                                  className={`onboarding-picker-card compact${active ? ' is-selected' : ''}`}
+                                >
+                                  <div className="onboarding-picker-title">{acc.name}</div>
+                                  <div className="onboarding-picker-id">Account ID: {acc.accountId}</div>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
 
-                    <div>
-                      <label style={{ display: 'block', color: '#E5E7EB', fontSize: '0.84rem', fontWeight: 600, marginBottom: '0.45rem' }}>
-                        GTM Workspace
-                      </label>
-                      <select
-                        value={selectedGtmWorkspaceId}
-                        onChange={(e) => setSelectedGtmWorkspaceId(e.target.value)}
-                        className="module-input"
-                        style={{ width: '100%' }}
-                        disabled={!selectedGtmContainerId || loadingGtm}
-                      >
-                        <option value="">
-                          {loadingGtm
-                            ? 'Loading Workspaces...'
-                            : !selectedGtmContainerId
-                            ? 'Select Container first...'
-                            : 'Select Workspace...'}
-                        </option>
-                        {gtmWorkspaces.map((w) => (
-                          <option key={w.workspaceId} value={w.workspaceId}>
-                            {w.name}
-                          </option>
-                        ))}
-                      </select>
+                      {/* 2. GTM Container Searchable Picker */}
+                      <div className="onboarding-picker-column">
+                        <div className="onboarding-picker-col-header">
+                          <label className="onboarding-picker-col-label">2. GTM Container</label>
+                          <span className="onboarding-picker-count">
+                            {selectedGtmAccountId ? `${filteredGtmContainers.length} of ${gtmContainers.length}` : 'Select account'}
+                          </span>
+                        </div>
+                        <div className="onboarding-search-wrap">
+                          <Search size={14} className="onboarding-search-icon" />
+                          <input
+                            type="search"
+                            placeholder="Search by name, GTM-XXXX, or ID..."
+                            value={gtmContainerSearch}
+                            onChange={(e) => setGtmContainerSearch(e.target.value)}
+                            className="module-input onboarding-search-input"
+                            disabled={!selectedGtmAccountId || loadingGtm}
+                          />
+                        </div>
+                        <div className="onboarding-picker-scroll">
+                          {!selectedGtmAccountId ? (
+                            <div className="onboarding-picker-empty">Select a GTM Account first.</div>
+                          ) : loadingGtm && gtmContainers.length === 0 ? (
+                            <div className="onboarding-picker-empty">Loading containers...</div>
+                          ) : filteredGtmContainers.length === 0 ? (
+                            <div className="onboarding-picker-empty">No matching containers found.</div>
+                          ) : (
+                            filteredGtmContainers.map((c) => {
+                              const active = selectedGtmContainerId === c.containerId;
+                              return (
+                                <button
+                                  key={c.containerId}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedGtmContainerId(c.containerId);
+                                    setGtmWorkspaceSearch('');
+                                  }}
+                                  className={`onboarding-picker-card compact${active ? ' is-selected' : ''}`}
+                                >
+                                  <div className="onboarding-picker-title">{c.name}</div>
+                                  <div className="onboarding-picker-id">
+                                    {c.publicId} • ID: {c.containerId}
+                                  </div>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 3. GTM Workspace Searchable Picker */}
+                      <div className="onboarding-picker-column">
+                        <div className="onboarding-picker-col-header">
+                          <label className="onboarding-picker-col-label">3. GTM Workspace</label>
+                          <span className="onboarding-picker-count">
+                            {selectedGtmContainerId ? `${filteredGtmWorkspaces.length} of ${gtmWorkspaces.length}` : 'Select container'}
+                          </span>
+                        </div>
+                        {gtmWorkspaces.length > 3 && (
+                          <div className="onboarding-search-wrap">
+                            <Search size={14} className="onboarding-search-icon" />
+                            <input
+                              type="search"
+                              placeholder="Search workspace..."
+                              value={gtmWorkspaceSearch}
+                              onChange={(e) => setGtmWorkspaceSearch(e.target.value)}
+                              className="module-input onboarding-search-input"
+                              disabled={!selectedGtmContainerId || loadingGtm}
+                            />
+                          </div>
+                        )}
+                        <div className="onboarding-picker-scroll">
+                          {!selectedGtmContainerId ? (
+                            <div className="onboarding-picker-empty">Select a Container first.</div>
+                          ) : loadingGtm && gtmWorkspaces.length === 0 ? (
+                            <div className="onboarding-picker-empty">Loading workspaces...</div>
+                          ) : filteredGtmWorkspaces.length === 0 ? (
+                            <div className="onboarding-picker-empty">No matching workspaces found.</div>
+                          ) : (
+                            filteredGtmWorkspaces.map((w) => {
+                              const active = selectedGtmWorkspaceId === w.workspaceId;
+                              return (
+                                <button
+                                  key={w.workspaceId}
+                                  type="button"
+                                  onClick={() => setSelectedGtmWorkspaceId(w.workspaceId)}
+                                  className={`onboarding-picker-card compact${active ? ' is-selected' : ''}`}
+                                >
+                                  <div className="onboarding-picker-title">{w.name}</div>
+                                  <div className="onboarding-picker-id">Workspace ID: {w.workspaceId}</div>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
                     </div>
 
                     <div>
@@ -1181,7 +1396,7 @@ export const ProjectOnboarding: React.FC = () => {
                         value={measurementId}
                         onChange={(e) => setMeasurementId(e.target.value)}
                         className="module-input"
-                        style={{ width: '100%' }}
+                        style={{ width: '100%', maxWidth: '340px' }}
                       />
                     </div>
                   </div>
@@ -1500,14 +1715,18 @@ export const ProjectOnboarding: React.FC = () => {
                           style={{ flex: '1 1 120px', minWidth: 0 }}
                         />
                         <select
-                          value={scheduleFrequency}
+                          value={userTier === 'free' ? 'daily' : scheduleFrequency}
                           onChange={(e) => setScheduleFrequency(e.target.value as 'daily' | 'weekly' | 'monthly')}
                           className="module-input"
                           style={{ flex: '1 1 120px', minWidth: 0 }}
                         >
                           <option value="daily">Daily</option>
-                          <option value="weekly">Weekly</option>
-                          <option value="monthly">Monthly</option>
+                          <option value="weekly" disabled={userTier === 'free'}>
+                            {userTier === 'free' ? 'Weekly (Pro)' : 'Weekly'}
+                          </option>
+                          <option value="monthly" disabled={userTier === 'free'}>
+                            {userTier === 'free' ? 'Monthly (Pro)' : 'Monthly'}
+                          </option>
                         </select>
                       </div>
                     </div>
@@ -1532,16 +1751,21 @@ export const ProjectOnboarding: React.FC = () => {
 
                     <div>
                       <label style={{ display: 'block', color: '#E5E7EB', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.35rem' }}>
-                        Alert Email Recipient(s)
+                        {userTier === 'free' ? 'Alert Email Recipient (1 Max on Free)' : 'Alert Email Recipient(s)'}
                       </label>
                       <input
                         type="text"
-                        placeholder="team@company.com, client@brand.com"
+                        placeholder={userTier === 'free' ? 'alerts@company.com' : 'team@company.com, client@brand.com'}
                         value={alertEmails}
                         onChange={(e) => setAlertEmails(e.target.value)}
                         className="module-input"
                         style={{ width: '100%' }}
                       />
+                      {userTier === 'free' && (
+                        <div style={{ fontSize: '0.73rem', color: '#9CA3AF', marginTop: '0.28rem' }}>
+                          Free plan supports 1 alert email recipient &amp; daily automated checks.
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

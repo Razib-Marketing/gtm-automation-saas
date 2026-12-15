@@ -384,11 +384,21 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     }
   }, [user, isSandboxMode]);
 
+  const isFreePersonal = userTier === 'free' && (!project || (project.accessSource || 'owner') === 'owner');
+
   const addEmail = (raw: string) => {
     const cleaned = raw.trim();
     if (!cleaned) return;
     const parts = cleaned.split(/[,;\s]+/).map(s => s.trim()).filter(s => s.includes('@'));
     if (parts.length === 0) return;
+    if (isFreePersonal && (alertEmails.length >= 1 || parts.length > 1)) {
+      if (alertEmails.length === 0) {
+        setAlertEmails([parts[0]]);
+        setEmailInput('');
+      }
+      setErrorMsg('Free plan supports 1 email alert recipient. Remove the current recipient to replace it, or upgrade to Pro for multi-email alerts.');
+      return;
+    }
     setAlertEmails(prev => {
       const set = new Set([...prev, ...parts]);
       return Array.from(set);
@@ -569,21 +579,30 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     e.preventDefault();
     setErrorMsg('');
 
-    if (userTier === 'free') {
-      alert("A paid subscription (Pro or Custom) is required to create autonomous GA4 anomaly monitors. Please choose a plan in Billing.");
-      window.location.href = '/billing';
+    if (isFreePersonal && !editingId && monitors.filter(m => (m.status || 'active') === 'active').length >= 1) {
+      setErrorMsg('Free plan includes 1 active GA4 Observer monitor. Edit your existing monitor or upgrade to Pro for up to 10 monitors.');
       return;
     }
 
     let finalEmails = [...alertEmails];
     if (emailInput.trim() && emailInput.includes('@')) {
       finalEmails = Array.from(new Set([...finalEmails, emailInput.trim()]));
-      setAlertEmails(finalEmails);
+      setAlertEmails(isFreePersonal ? finalEmails.slice(0, 1) : finalEmails);
       setEmailInput('');
     }
 
     if (finalEmails.length === 0) {
       setErrorMsg('Please specify at least one alert email recipient.');
+      return;
+    }
+
+    if (isFreePersonal && finalEmails.length > 1) {
+      setErrorMsg('Free plan supports 1 email alert recipient. Remove extra recipients or upgrade to Pro for multi-email alerts.');
+      return;
+    }
+
+    if (isFreePersonal && scheduleFrequency !== 'daily') {
+      setErrorMsg('Free plan includes Daily automated health checks. Switch frequency to Daily or upgrade to Pro.');
       return;
     }
 
@@ -942,47 +961,22 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
         </motion.div>
 
         {userTier === 'free' && (
-          <div style={{
-            background: 'linear-gradient(90deg, rgba(79, 70, 229, 0.15) 0%, rgba(0, 240, 255, 0.15) 100%)',
-            border: '1px solid rgba(0, 240, 255, 0.35)',
-            borderRadius: '14px',
-            padding: '1.25rem 1.5rem',
-            marginBottom: '1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '1rem',
-            flexWrap: 'wrap',
-            boxShadow: '0 4px 20px rgba(0, 240, 255, 0.08)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-              <div style={{ background: 'rgba(0, 240, 255, 0.15)', padding: '0.5rem', borderRadius: '10px', display: 'flex' }}>
-                <Sparkles size={22} color="#00F0FF" />
+          <div className="free-tier-banner">
+            <div className="free-tier-banner-main">
+              <div className="free-tier-banner-icon">
+                <Sparkles size={20} />
               </div>
               <div>
-                <p style={{ margin: 0, color: '#FFFFFF', fontWeight: 700, fontSize: '1rem' }}>
-                  Subscription Required to Activate Monitors
+                <p className="free-tier-banner-title">
+                  Free Plan Active — 1 Active GA4 Observer Monitor Included
                 </p>
-                <p style={{ margin: '0.25rem 0 0 0', color: '#9CA3AF', fontSize: '0.875rem' }}>
-                  Please purchase a plan to create autonomous 24/7 GA4 anomaly monitors and receive multi-email incident alerts.
+                <p className="free-tier-banner-desc">
+                  Includes 1 active monitor, daily automated health checks, and 1 email alert recipient. Upgrade to Pro for up to 10 monitors, custom schedules, and multi-email alerts.
                 </p>
               </div>
             </div>
-            <Link to="/billing" style={{
-              background: 'linear-gradient(135deg, #00F0FF 0%, #4F46E5 100%)',
-              color: '#FFFFFF',
-              padding: '0.65rem 1.4rem',
-              borderRadius: '8px',
-              fontWeight: 700,
-              fontSize: '0.9rem',
-              textDecoration: 'none',
-              whiteSpace: 'nowrap',
-              boxShadow: '0 2px 12px rgba(0, 240, 255, 0.35)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}>
-              Choose a Plan &rarr;
+            <Link to="/billing" className="free-tier-banner-cta">
+              Upgrade to Pro &rarr;
             </Link>
           </div>
         )}
@@ -1077,8 +1071,12 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                       style={{ paddingLeft: '1rem' }}
                     >
                       <option value="daily">Daily</option>
-                      <option value="weekly">Weekly (Mondays)</option>
-                      <option value="monthly">Monthly (1st of Month)</option>
+                      <option value="weekly" disabled={isFreePersonal}>
+                        {isFreePersonal ? 'Weekly (Pro)' : 'Weekly (Mondays)'}
+                      </option>
+                      <option value="monthly" disabled={isFreePersonal}>
+                        {isFreePersonal ? 'Monthly (Pro)' : 'Monthly (1st of Month)'}
+                      </option>
                     </select>
                   </div>
 
