@@ -1394,60 +1394,38 @@ const handleBulkAssignOrg = async () => {
                   style={isSelected ? { borderColor: '#00F0FF', boxShadow: '0 0 24px rgba(0, 240, 255, 0.16)' } : undefined}
                 >
                   <div>
-                    <div className="org-project-header">
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.45rem' }}>
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleSelectId(project.id)}
-                            aria-label={`Select ${project.name}`}
-                            style={{ cursor: 'pointer' }}
-                          />
+                    <div className="org-project-topbar">
+                      <div className="org-project-topbar-left">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectId(project.id)}
+                          aria-label={`Select ${project.name}`}
+                          style={{ cursor: 'pointer', flexShrink: 0 }}
+                        />
+                        <span
+                          className="org-project-badge"
+                          style={{
+                            marginBottom: 0,
+                            color: typeMeta.color,
+                            background: `${typeMeta.color}18`,
+                            border: `1px solid ${typeMeta.color}40`
+                          }}
+                        >
+                          {typeMeta.badge}
+                        </span>
+                        {project.accessSource && project.accessSource !== 'owner' && (
                           <span
                             className="org-project-badge"
                             style={{
                               marginBottom: 0,
-                              color: typeMeta.color,
-                              background: `${typeMeta.color}18`,
-                              border: `1px solid ${typeMeta.color}40`
+                              color: '#D8B4FE',
+                              background: 'rgba(168, 85, 247, 0.12)',
+                              border: '1px solid rgba(168, 85, 247, 0.3)'
                             }}
                           >
-                            {typeMeta.badge}
+                            Shared • {project.accessRole}
                           </span>
-                          {project.organization_name && (
-                            <span
-                              className="org-project-badge"
-                              style={{
-                                marginBottom: 0,
-                                color: '#00F0FF',
-                                background: 'rgba(0, 240, 255, 0.1)',
-                                border: '1px solid rgba(0, 240, 255, 0.25)'
-                              }}
-                            >
-                              {project.organization_name}
-                            </span>
-                          )}
-                          {project.accessSource && project.accessSource !== 'owner' && (
-                            <span
-                              className="org-project-badge"
-                              style={{
-                                marginBottom: 0,
-                                color: '#D8B4FE',
-                                background: 'rgba(168, 85, 247, 0.12)',
-                                border: '1px solid rgba(168, 85, 247, 0.3)'
-                              }}
-                            >
-                              Shared • {project.accessRole}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="org-project-title">{project.name}</h3>
-                        {project.website_url && (
-                          <div className="org-project-url">
-                            <Globe size={13} />
-                            <span>{project.website_url.replace(/^https?:\/\//, '')}</span>
-                          </div>
                         )}
                       </div>
 
@@ -1494,6 +1472,35 @@ const handleBulkAssignOrg = async () => {
                           </button>
                         )}
                       </div>
+                    </div>
+
+                    <div className="org-project-identity">
+                      <h3 className="org-project-title" title={project.name}>{project.name}</h3>
+                      {project.website_url && (
+                        <div className="org-project-url">
+                          <Globe size={13} />
+                          <span>{project.website_url.replace(/^https?:\/\//, '')}</span>
+                        </div>
+                      )}
+                      {project.organization_name && (
+                        <div className="org-project-org-row">
+                          <span
+                            className="org-project-badge org-name-pill"
+                            title={project.organization_name}
+                            style={{
+                              marginBottom: 0,
+                              color: '#00F0FF',
+                              background: 'rgba(0, 240, 255, 0.1)',
+                              border: '1px solid rgba(0, 240, 255, 0.25)'
+                            }}
+                          >
+                            <Building2 size={11} style={{ flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {project.organization_name}
+                            </span>
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Connected Bindings */}
