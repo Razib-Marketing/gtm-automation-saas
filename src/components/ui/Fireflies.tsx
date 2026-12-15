@@ -83,10 +83,13 @@ export const Fireflies = () => {
         // Ensure opacity doesn't drop below 0 to avoid canvas errors
         const safeOpacity = Math.max(0, Math.min(1, this.opacity));
         
-        ctx.fillStyle = this.color;
+        const activeColor =
+          document.documentElement.getAttribute('data-theme') === 'light' ? '#007A87' : this.color;
+
+        ctx.fillStyle = activeColor;
         ctx.globalAlpha = safeOpacity;
         ctx.shadowBlur = 15;
-        ctx.shadowColor = this.color;
+        ctx.shadowColor = activeColor;
         ctx.fill();
         ctx.globalAlpha = 1.0; // reset
         ctx.shadowBlur = 0;

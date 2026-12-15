@@ -113,7 +113,7 @@ export const ClerkOrgSwitcherWidget: React.FC<{
         appearance={{
           theme: isLight ? undefined : dark,
           variables: {
-            colorPrimary: isLight ? '#0284C7' : '#00F0FF',
+            colorPrimary: isLight ? '#007A87' : '#00F0FF',
             colorBackground: isLight ? '#FFFFFF' : '#0E1420',
             colorForeground: isLight ? '#0F172A' : '#F9FAFB',
             borderRadius: '10px'
@@ -126,7 +126,7 @@ export const ClerkOrgSwitcherWidget: React.FC<{
               padding: compact ? '0.48rem 0.7rem' : 'var(--btn-padding)',
               borderRadius: 'var(--btn-radius, 10px)',
               background: isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(255, 255, 255, 0.04)',
-              border: isLight ? '1px solid rgba(2, 132, 199, 0.25)' : '1px solid rgba(0, 240, 255, 0.2)',
+              border: isLight ? '1px solid rgba(0, 122, 135, 0.3)' : '1px solid rgba(0, 240, 255, 0.2)',
               color: isLight ? '#0F172A' : '#F3F4F6'
             }
           }
@@ -229,7 +229,7 @@ export const ClerkOrgProfileWidget: React.FC<{ isSandboxMode?: boolean }> = ({ i
             appearance={{
               theme: isLight ? undefined : dark,
               variables: {
-                colorPrimary: isLight ? '#0284C7' : '#00F0FF',
+                colorPrimary: isLight ? '#007A87' : '#00F0FF',
                 colorBackground: isLight ? '#FFFFFF' : '#0E1420',
                 colorForeground: isLight ? '#0F172A' : '#F9FAFB',
                 borderRadius: '12px'

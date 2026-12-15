@@ -98,7 +98,7 @@ export const ChooseOrganizationPage = () => {
               appearance={{
                 theme: isLight ? undefined : dark,
                 variables: {
-                  colorPrimary: isLight ? '#0284C7' : '#00F0FF',
+                  colorPrimary: isLight ? '#007A87' : '#00F0FF',
                   colorBackground: isLight ? '#FFFFFF' : '#0E1420',
                   colorForeground: isLight ? '#0F172A' : '#F9FAFB',
                   borderRadius: '12px'
@@ -112,7 +112,7 @@ export const ChooseOrganizationPage = () => {
                 appearance={{
                   theme: isLight ? undefined : dark,
                   variables: {
-                    colorPrimary: isLight ? '#0284C7' : '#00F0FF',
+                    colorPrimary: isLight ? '#007A87' : '#00F0FF',
                     colorBackground: isLight ? '#FFFFFF' : '#0E1420',
                     colorForeground: isLight ? '#0F172A' : '#F9FAFB',
                     borderRadius: '12px'

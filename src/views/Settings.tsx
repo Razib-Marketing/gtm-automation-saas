@@ -608,7 +608,7 @@ export const Settings = () => {
                   appearance={{
                     theme: isLight ? undefined : dark,
                     variables: {
-                      colorPrimary: isLight ? '#0284C7' : '#00F0FF',
+                      colorPrimary: isLight ? '#007A87' : '#00F0FF',
                       colorBackground: isLight ? '#FFFFFF' : '#121212',
                       colorForeground: isLight ? '#0F172A' : '#FFFFFF'
                     },
@@ -625,15 +625,15 @@ export const Settings = () => {
                           profileSectionContent: "text-slate-700",
                           breadcrumbsItem: "text-slate-600",
                           breadcrumbsItemDivider: "text-slate-400",
-                          formButtonPrimary: "bg-sky-600 text-white hover:bg-sky-700 transition-all rounded-full px-6",
+                          formButtonPrimary: "bg-[#007A87] text-white hover:bg-[#006E7A] transition-all rounded-full px-6",
                           formButtonReset: "text-slate-600 hover:bg-slate-100",
                           formFieldLabel: "text-slate-700",
-                          formFieldInput: "bg-white border-slate-300 text-slate-900 rounded-full px-4 focus:ring-sky-500 focus:border-sky-500",
+                          formFieldInput: "bg-white border-slate-300 text-slate-900 rounded-full px-4 focus:ring-[#007A87] focus:border-[#007A87]",
                           dividerLine: "bg-slate-200",
                           dividerText: "text-slate-500",
-                          badge: "bg-sky-50 text-sky-700 border-sky-200",
+                          badge: "bg-[#E6F6F8] text-[#006E7A] border-[#8FD3DC]",
                           alert: "bg-red-50 border-red-200 text-red-700",
-                          activeDeviceIcon: "text-sky-600",
+                          activeDeviceIcon: "text-[#007A87]",
                         }
                       : {
                           rootBox: "w-full",
