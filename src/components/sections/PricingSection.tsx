@@ -47,8 +47,8 @@ const tiers = [
     interval: '/mo',
     description: 'Scale to any number of clients with our dynamic pricing. Get 10% off for 15+ accounts!',
     features: [
-      '10 to 100+ GTM Accounts',
-      '10 to 100+ GA4 Observer Monitors',
+      '10 to 1,000 GTM Accounts',
+      '10 to 1,000 GA4 Observer Monitors',
       'Custom White-Label Sender Domains',
       'Unlimited Multi-Recipient Alert Lists',
       'Unlimited Premium Modules & Audits',

@@ -201,29 +201,57 @@ export default function Pricing() {
                 <h3>Custom</h3>
               </div>
               <div className="tier-price-display">
-                {hasDiscount && <span style={{ textDecoration: 'line-through', fontSize: '1.25rem', color: '#6B7280', marginRight: '0.5rem' }}>${baseCustomPrice}</span>}
-                ${customPrice}<span>/mo</span>
+                {hasDiscount && <span style={{ textDecoration: 'line-through', fontSize: '1.25rem', color: '#6B7280', marginRight: '0.5rem' }}>${baseCustomPrice.toLocaleString()}</span>}
+                ${customPrice.toLocaleString()}<span>/mo</span>
               </div>
               <p className="tier-desc">
-                Scale to any number of clients
+                Scale across 10–1,000 client accounts
                 {hasDiscount && <span style={{ display: 'block', color: '#10B981', fontWeight: 600, marginTop: '0.25rem', fontSize: '0.875rem' }}>10% Volume Discount Applied!</span>}
               </p>
             </div>
 
             <div className="slider-container">
-              <label className="slider-label">Number of GTM Accounts & Monitors: <span>{containers}</span></label>
+              <div className="custom-capacity-row">
+                <label className="slider-label" style={{ marginBottom: 0 }}>
+                  Number of GTM Accounts &amp; Monitors: <span>{containers.toLocaleString()}</span>
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={1000}
+                  value={containers}
+                  onChange={(e) => {
+                    const n = parseInt(e.target.value, 10);
+                    setContainers(Number.isFinite(n) ? Math.max(10, Math.min(1000, n)) : 10);
+                  }}
+                  aria-label="Number of custom plan accounts"
+                  className="custom-capacity-number"
+                />
+              </div>
               <input 
                 type="range" 
-                min="10" max="100" step="1" 
+                min="10" max="1000" step="1" 
                 value={containers} 
-                onChange={(e) => setContainers(parseInt(e.target.value))}
+                onChange={(e) => setContainers(parseInt(e.target.value, 10))}
                 className="custom-range"
               />
+              <div className="custom-capacity-presets">
+                {[25, 100, 250, 500, 1000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setContainers(preset)}
+                    className={`custom-capacity-preset-btn${containers === preset ? ' is-active' : ''}`}
+                  >
+                    {preset.toLocaleString()}
+                  </button>
+                ))}
+              </div>
             </div>
             
             <ul className="tier-features-list">
               <li><Check className="feature-icon-active" size={20} /> <span>Unlimited Premium Modules</span></li>
-              <li><Check className="feature-icon-active" size={20} /> <span>{containers} GTM Accounts & GA4 Monitors</span></li>
+              <li><Check className="feature-icon-active" size={20} /> <span>{containers.toLocaleString()} GTM Accounts & GA4 Monitors</span></li>
               <li><Check className="feature-icon-active" size={20} /> <span>Custom White-Label Sender Domains</span></li>
               <li><Check className="feature-icon-active" size={20} /> <span>Unlimited Multi-Recipient Alerts</span></li>
               <li><Check className="feature-icon-active" size={20} /> <span>Unlimited GTM Workspace Audits</span></li>

@@ -20,7 +20,7 @@ interface AnalyticsProps {
 export const Analytics: React.FC<AnalyticsProps> = ({ project }) => {
   const { user, isLoaded } = useUser();
   const { getToken } = useAuth();
-  const { isSandboxMode, userTier: ctxTier } = useWorkspace();
+  const { isSandboxMode, userTier: ctxTier, workspaceLimit } = useWorkspace();
 
   const [loading, setLoading] = useState(true);
   const [userTier, setUserTier] = useState<'free' | 'pro' | 'custom'>('free');
@@ -101,7 +101,7 @@ export const Analytics: React.FC<AnalyticsProps> = ({ project }) => {
     fetchData();
   }, [user, isLoaded, project, isSandboxMode, ctxTier, getToken]);
 
-  const limit = userTier === 'free' ? 1 : userTier === 'pro' ? 10 : 999;
+  const limit = userTier === 'free' ? 1 : userTier === 'pro' ? 10 : (workspaceLimit > 0 ? workspaceLimit : 1000);
   const progressPercent = Math.min((deploymentCount / limit) * 100, 100);
 
   const totalTags = recentAudits.reduce((acc, curr) => acc + (Number(curr.tagCount) || 0), 0);

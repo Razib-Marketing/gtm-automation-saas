@@ -267,7 +267,7 @@ export async function onRequestPost(context: any) {
       let changes = 0;
       if (clerkUserId) {
         const res = await env.DB.prepare(
-          "UPDATE users SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+          "UPDATE users SET subscription_tier = 'free', workspace_limit = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
         )
           .bind(clerkUserId)
           .run();
@@ -276,7 +276,7 @@ export async function onRequestPost(context: any) {
       if (changes === 0 && subscriptionId) {
         const res = await env.DB.prepare(`
           UPDATE users 
-          SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
+          SET subscription_tier = 'free', workspace_limit = 1, updated_at = CURRENT_TIMESTAMP
           WHERE polar_subscription_id = ? OR stripe_subscription_id = ?
         `).bind(subscriptionId, subscriptionId).run();
         changes = res?.meta?.changes ?? 0;
@@ -284,7 +284,7 @@ export async function onRequestPost(context: any) {
       if (changes === 0 && email && email !== 'unknown@example.com') {
         await env.DB.prepare(`
           UPDATE users
-          SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
+          SET subscription_tier = 'free', workspace_limit = 1, updated_at = CURRENT_TIMESTAMP
           WHERE LOWER(email) = LOWER(?)
         `).bind(email).run();
       }
@@ -346,7 +346,7 @@ export async function onRequestPost(context: any) {
         let changes = 0;
         if (clerkUserId) {
           const res = await env.DB.prepare(
-            "UPDATE users SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+            "UPDATE users SET subscription_tier = 'free', workspace_limit = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
           )
             .bind(clerkUserId)
             .run();
@@ -355,7 +355,7 @@ export async function onRequestPost(context: any) {
         if (changes === 0 && subscriptionId) {
           const res = await env.DB.prepare(`
             UPDATE users 
-            SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
+            SET subscription_tier = 'free', workspace_limit = 1, updated_at = CURRENT_TIMESTAMP
             WHERE polar_subscription_id = ? OR stripe_subscription_id = ?
           `).bind(subscriptionId, subscriptionId).run();
           changes = res?.meta?.changes ?? 0;
@@ -363,7 +363,7 @@ export async function onRequestPost(context: any) {
         if (changes === 0 && email && email !== 'unknown@example.com') {
           await env.DB.prepare(`
             UPDATE users
-            SET subscription_tier = 'free', workspace_limit = 0, updated_at = CURRENT_TIMESTAMP
+            SET subscription_tier = 'free', workspace_limit = 1, updated_at = CURRENT_TIMESTAMP
             WHERE LOWER(email) = LOWER(?)
           `).bind(email).run();
         }

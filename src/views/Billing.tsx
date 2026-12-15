@@ -115,7 +115,7 @@ export const Billing: React.FC = () => {
       : `/${proProduct?.recurringInterval === 'year' ? 'yr' : 'mo'}`;
 
   const customDisplayPrice = isCustomVariablePrice
-    ? `$${computedCustomPrice}`
+    ? `$${computedCustomPrice.toLocaleString()}`
     : formatPolarPrice(customProduct?.priceAmount ?? null, customProduct?.priceCurrency);
   const customIntervalLabel =
     customProduct?.isRecurring === false
@@ -138,7 +138,7 @@ export const Billing: React.FC = () => {
     customProduct?.benefits && customProduct.benefits.length > 0
       ? customProduct.benefits
       : [
-          `${containers} Projects, GTM Containers & GA4 Monitors`,
+          `${containers.toLocaleString()} Projects, GTM Containers & GA4 Monitors`,
           'Unlimited GTM & 22-Point GA4 Audits',
           'White-Label Sender Domains',
           'Unlimited Multi-Recipient Alert Lists',
@@ -561,14 +561,14 @@ export const Billing: React.FC = () => {
               <div className="tier-price-display">
                 {isCustomVariablePrice && hasDiscount && (
                   <span style={{ textDecoration: 'line-through', fontSize: '1.25rem', color: '#6B7280', marginRight: '0.5rem' }}>
-                    ${baseCustomPrice}
+                    ${baseCustomPrice.toLocaleString()}
                   </span>
                 )}
                 {customDisplayPrice}
                 <span>{customIntervalLabel}</span>
               </div>
               <p className="tier-desc">
-                {customProduct?.description || 'Scale across 10–100+ client projects'}
+                {customProduct?.description || 'Scale across 10–1,000 client projects'}
                 {isCustomVariablePrice && hasDiscount && (
                   <span style={{ display: 'block', color: '#10B981', fontWeight: 600, marginTop: '0.25rem', fontSize: '0.875rem' }}>
                     10% Volume Discount Applied!
@@ -578,18 +578,44 @@ export const Billing: React.FC = () => {
             </div>
 
             <div className="slider-container">
-              <label className="slider-label">
-                Number of Projects, GTM Containers &amp; Monitors: <span>{containers}</span>
-              </label>
+              <div className="custom-capacity-row">
+                <label className="slider-label" style={{ marginBottom: 0 }}>
+                  Number of Projects, GTM Containers &amp; Monitors: <span>{containers.toLocaleString()}</span>
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={1000}
+                  value={containers}
+                  onChange={(e) => {
+                    const n = parseInt(e.target.value, 10);
+                    setContainers(Number.isFinite(n) ? Math.max(10, Math.min(1000, n)) : 10);
+                  }}
+                  aria-label="Number of custom plan projects"
+                  className="custom-capacity-number"
+                />
+              </div>
               <input
                 type="range"
                 min="10"
-                max="100"
+                max="1000"
                 step="1"
                 value={containers}
                 onChange={(e) => setContainers(parseInt(e.target.value, 10))}
                 className="custom-range"
               />
+              <div className="custom-capacity-presets">
+                {[25, 100, 250, 500, 1000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setContainers(preset)}
+                    className={`custom-capacity-preset-btn${containers === preset ? ' is-active' : ''}`}
+                  >
+                    {preset.toLocaleString()}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <ul className="tier-features-list">

@@ -16,7 +16,7 @@ export const HowItWorksSection: React.FC = () => {
         'Create your organization account and select a Pro or Custom package. Your billing plan unlocks unlimited workspace onboarding and autonomous monitoring capacity.',
       bullets: [
         'Instant package activation via Polar checkout',
-        'Supports multi-client agency scale (10–100+ projects)',
+        'Supports multi-client agency scale (10–1,000 projects)',
         'Seamless handoff directly into guided setup'
       ]
     },

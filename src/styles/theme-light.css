@@ -3141,3 +3141,26 @@ html[data-theme="light"] .onboarding-picker-card.is-selected {
   border-color: #007A87;
   background: #E6F6F8;
 }
+
+html[data-theme="light"] .custom-capacity-number {
+  border-color: #8FD3DC;
+  background: #FFFFFF;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .custom-capacity-preset-btn {
+  border-color: rgba(15, 23, 42, 0.16);
+  background: #F8FAFC;
+  color: #334155;
+}
+
+html[data-theme="light"] .custom-capacity-preset-btn:hover {
+  border-color: #007A87;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .custom-capacity-preset-btn.is-active {
+  background: #E6F6F8;
+  border-color: #007A87;
+  color: #006E7A;
+}

@@ -23,7 +23,7 @@ export async function onRequestPost(context: any) {
     const rawContainers = parseInt(String(body.containers ?? ''), 10);
     const containers =
       tier === 'custom'
-        ? Math.max(10, Math.min(100, Number.isFinite(rawContainers) ? rawContainers : 10))
+        ? Math.max(10, Math.min(1000, Number.isFinite(rawContainers) ? rawContainers : 10))
         : 10;
     const requestedProductId = typeof body.productId === 'string' ? body.productId.trim() : '';
     const requestedDiscountCode =

@@ -38,7 +38,7 @@ export function resolveWorkspaceLimit(tier: 'pro' | 'custom', containersRaw?: un
   if (tier === 'custom') {
     const parsed = parseInt(String(containersRaw || ''), 10);
     if (Number.isFinite(parsed) && parsed >= 10) {
-      return Math.min(parsed, 500);
+      return Math.min(parsed, 1000);
     }
     return 25;
   }
@@ -46,7 +46,7 @@ export function resolveWorkspaceLimit(tier: 'pro' | 'custom', containersRaw?: un
 }
 
 export function computeCustomPlanAmountCents(containers: number): number {
-  const clamped = Math.max(10, Math.min(100, Math.round(containers)));
+  const clamped = Math.max(10, Math.min(1000, Math.round(containers)));
   const baseCustomDollars = Math.max(149, Math.ceil(clamped * 14.9));
   const finalDollars = clamped >= 15 ? Math.floor(baseCustomDollars * 0.9) : baseCustomDollars;
   return finalDollars * 100;
