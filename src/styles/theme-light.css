@@ -1486,8 +1486,8 @@ html[data-theme="light"] .btn-oauth {
 }
 
 html[data-theme="light"] .btn-oauth:hover {
-  background: #0284C7;
-  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.3);
+  background: #007A87;
+  box-shadow: 0 6px 18px rgba(0, 122, 135, 0.28);
 }
 
 html[data-theme="light"] .audit-report-wrapper {
@@ -2758,4 +2758,81 @@ html[data-theme="light"] svg circle[stroke="rgba(255, 255, 255, 0.05)"] {
 html[data-theme="light"] [style*="radial-gradient"][style*="0, 240, 255"],
 html[data-theme="light"] [style*="radial-gradient"][style*="0,240,255"] {
   background: radial-gradient(circle, rgba(0, 122, 135, 0.12) 0%, transparent 70%) !important;
+}
+
+/* ==========================================================================
+   GTM Automation & Audit Light-Mode Contrast Fixes
+   ========================================================================== */
+html[data-theme="light"] .module-title-group h4 {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .module-desc {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .category-title {
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme="light"] .dashboard-sidebar .sidebar-link {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .dashboard-sidebar .sidebar-link:hover {
+  background: #E6F6F8 !important;
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] div[style*="rgba(0,0,0,0.2)"],
+html[data-theme="light"] div[style*="rgba(0, 0, 0, 0.2)"],
+html[data-theme="light"] div[style*="rgba(0,0,0,0.15)"],
+html[data-theme="light"] div[style*="rgba(0, 0, 0, 0.15)"] {
+  background: #F8FAFC !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+html[data-theme="light"] .module-settings {
+  border-top-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme="light"] .input-field {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  border-radius: 0.5rem;
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .input-field:focus {
+  border-color: #007A87 !important;
+  box-shadow: 0 0 0 2px rgba(0, 122, 135, 0.18) !important;
+  outline: none;
+}
+
+html[data-theme="light"] button.btn-oauth[style*="background-color: white" i],
+html[data-theme="light"] button.btn-oauth[style*="background-color: rgb(255, 255, 255)"] {
+  border: 1px solid rgba(15, 23, 42, 0.18) !important;
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .dns-val-text {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .btn-copy-dns {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .btn-copy-dns:hover {
+  background: #E6F6F8 !important;
+  color: #006E7A !important;
+}
+
+html[data-theme="light"] .deployment-terminal {
+  background-color: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+html[data-theme="light"] .deployment-terminal .log-msg {
+  color: #E2E8F0 !important;
 }
