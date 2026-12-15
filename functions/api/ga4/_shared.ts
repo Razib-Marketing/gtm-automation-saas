@@ -1238,6 +1238,7 @@ export function buildGa4MonitorEmail(params: {
 
   const triggeredConditions = evaluatedConditions.filter(c => c.isTriggered);
   const cardsToRender = isTriggered ? triggeredConditions : evaluatedConditions;
+  const hasMixedPeriods = new Set(cardsToRender.map(c => c.comparisonPeriod).filter(Boolean)).size > 1;
 
   const headerBg = isTriggered ? '#DC2626' : '#00F0FF';
   const headerTextColor = isTriggered ? '#FFFFFF' : '#0B0F19';
@@ -1292,7 +1293,7 @@ export function buildGa4MonitorEmail(params: {
 
       const eyebrowParts: string[] = [];
       if (c.groupName) eyebrowParts.push(c.groupName);
-      if (c.comparisonLabel) eyebrowParts.push(c.comparisonLabel);
+      if (c.comparisonLabel && (hasMixedPeriods || Boolean(c.groupName))) eyebrowParts.push(c.comparisonLabel);
       const eyebrowHtml = eyebrowParts.length > 0
         ? `<div style="font-size: 10px; font-weight: 700; color: #007A87; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px;">${escapeHtml(eyebrowParts.join(' • '))}</div>`
         : '';
@@ -1381,7 +1382,7 @@ export function buildGa4MonitorEmail(params: {
                     <tr>
                       <td style="padding: 10px 14px; font-size: 12px; color: #4B5563; text-align: left;">
                         <div><strong>Rule Logic:</strong> ${hasGroups ? 'Per-Template Group Evaluation (1 Unified Report)' : `Match ${matchType === 'ALL' ? 'ALL conditions (AND)' : 'ANY condition (OR)'}`}</div>
-                        <div style="margin-top: 4px;"><strong>Default Period:</strong> ${safeDateLabel}</div>
+                        <div style="margin-top: 4px;"><strong>${hasMixedPeriods ? 'Default Period:' : 'Comparison Period:'}</strong> ${safeDateLabel}</div>
                         <div style="margin-top: 4px;"><strong>Dates Compared:</strong> ${safeComparedDates}</div>
                         <div style="margin-top: 4px;"><strong>Schedule:</strong> ${safeScheduleLabel}</div>
                       </td>

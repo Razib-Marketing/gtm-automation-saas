@@ -403,7 +403,8 @@ export interface Ga4AlertReportPdfParams {
 export function buildGa4AlertReportPdfHtml(params: Ga4AlertReportPdfParams): string {
   const accentColor = params.isTriggered ? '#EF4444' : '#00F0FF';
   const statusLabel = params.isTriggered ? 'Anomaly Detected' : 'All Conditions Stable';
-  const rowsHtml = params.conditions
+  const displayConditions = params.isTriggered ? params.conditions.filter(c => c.isTriggered) : params.conditions;
+  const rowsHtml = displayConditions
     .map((c, idx) => {
       const segParts: string[] = [];
       if (c.source !== 'All' && c.medium !== 'All') segParts.push(`${c.source} / ${c.medium}`);
@@ -464,7 +465,7 @@ export function buildGa4AlertReportPdfHtml(params: Ga4AlertReportPdfParams): str
       </div>
     </div>
 
-    <div class="section-title">Evaluated Rule Conditions (${escapeHtml(params.conditions.length)})</div>
+    <div class="section-title">${params.isTriggered ? 'Triggered Alert Conditions' : 'Evaluated Rule Conditions'} (${escapeHtml(displayConditions.length)})</div>
     <table class="audit-table">
       <thead>
         <tr>
