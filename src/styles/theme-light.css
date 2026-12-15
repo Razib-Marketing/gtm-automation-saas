@@ -3185,3 +3185,21 @@ html[data-theme="light"] .custom-capacity-preset-btn.is-active {
   border-color: #007A87;
   color: #006E7A;
 }
+
+html[data-theme="light"] .pending-invite-row {
+  background: linear-gradient(90deg, #ECFDF5 0%, #E6F6F8 100%);
+  border-color: rgba(5, 150, 105, 0.35);
+}
+
+html[data-theme="light"] .pending-invite-icon {
+  background: rgba(5, 150, 105, 0.14);
+  color: #059669;
+}
+
+html[data-theme="light"] .pending-invite-title {
+  color: #0F172A;
+}
+
+html[data-theme="light"] .pending-invite-desc {
+  color: #475569;
+}

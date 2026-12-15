@@ -90,62 +90,15 @@ export async function inviteMemberViaClerk(params: {
   const normalizedEmail = email.trim().toLowerCase();
   const clerkRole = mapAccessRoleToClerkRole(role);
 
-  const { clerkOrg, clerkOrgId } = await resolveClerkOrgResource(
+  const { clerkOrgId } = await resolveClerkOrgResource(
     clerk,
     userMembershipsData,
     org,
     getToken
   );
 
-  let invitationId: string | undefined;
-  let alreadyMember = false;
-
-  // Revoke any stale pending invitation for this email so Clerk sends a fresh __clerk_ticket link
-  if (typeof clerkOrg.getInvitations === 'function') {
-    try {
-      const pending = await clerkOrg.getInvitations({ status: ['pending'], pageSize: 50 });
-      const existingInvite = (pending?.data || []).find(
-        (inv: any) => String(inv?.emailAddress || '').toLowerCase().trim() === normalizedEmail
-      );
-      if (existingInvite && typeof existingInvite.revoke === 'function') {
-        await existingInvite.revoke();
-      }
-    } catch (_) {}
-  }
-
-  try {
-    const invitation = await clerkOrg.inviteMember({
-      emailAddress: normalizedEmail,
-      role: clerkRole
-    });
-    invitationId = invitation?.id;
-  } catch (err: any) {
-    const msg =
-      err?.errors?.[0]?.longMessage ||
-      err?.errors?.[0]?.message ||
-      err?.message ||
-      '';
-    if (msg.toLowerCase().includes('already a member') || msg.toLowerCase().includes('already belongs')) {
-      alreadyMember = true;
-      try {
-        const mems = await clerkOrg.getMemberships({ pageSize: 100 });
-        const target = (mems?.data || []).find(
-          (m: any) =>
-            String(m?.publicUserData?.identifier || '').toLowerCase().trim() === normalizedEmail
-        );
-        if (target?.publicUserData?.userId && typeof clerkOrg.updateMember === 'function') {
-          await clerkOrg.updateMember({
-            userId: target.publicUserData.userId,
-            role: clerkRole
-          });
-        }
-      } catch (_) {}
-    } else {
-      throw new Error(msg || 'Clerk failed to send organization invitation.');
-    }
-  }
-
-  // Mirror role in D1 without sending a duplicate non-Clerk email
+  // Use backend Clerk API (`POST /organizations/:id/invitations`) so invitations have
+  // `redirect_url: https://app.gtmobserver.com/sign-up` and zero frontend session reverification issues.
   const token = await getToken();
   if (!token) {
     throw new Error('Authentication session expired. Please refresh and sign in again.');
@@ -162,19 +115,22 @@ export async function inviteMemberViaClerk(params: {
       id: org.id,
       email: normalizedEmail,
       role,
-      skipCustomEmail: true
+      skipCustomEmail: false
     })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || 'Failed to sync organization member role.');
+    throw new Error(data.error || 'Failed to send organization invitation.');
+  }
+  if (data.clerkError) {
+    throw new Error(data.clerkError);
   }
 
   if (revalidateMemberships) {
     await revalidateMemberships().catch(() => {});
   }
 
-  return { clerkOrgId, invitationId, alreadyMember };
+  return { clerkOrgId, alreadyMember: false };
 }
 
 export async function updateMemberViaClerk(params: {

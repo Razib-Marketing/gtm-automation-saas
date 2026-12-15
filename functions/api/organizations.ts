@@ -89,34 +89,40 @@ export async function onRequest(context: any) {
     if (request.method === 'GET') {
       const clerkOrgNameParam = (url.searchParams.get('clerkOrgName') || '').trim();
 
-      // Auto-sync active Clerk Organization into our D1 mirror so Clerk orgs seamlessly hold projects
-      if (auth.orgId) {
+      const ensureClerkOrgMirror = async (
+        clerkOrgId: string,
+        clerkOrgName: string,
+        clerkRoleStr: string | null | undefined,
+        ownerFallbackId: string
+      ) => {
+        if (!clerkOrgId) return;
         const existingMirror: any = await env.DB.prepare(
-          'SELECT id, name FROM organizations WHERE clerk_org_id = ? LIMIT 1'
+          'SELECT id, name, owner_user_id FROM organizations WHERE clerk_org_id = ? LIMIT 1'
         )
-          .bind(auth.orgId)
+          .bind(clerkOrgId)
           .first();
 
+        const isAdminRole = String(clerkRoleStr || '').toLowerCase().includes('admin');
         if (!existingMirror) {
           const newOrgId = 'org_clk_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-          const resolvedName = clerkOrgNameParam || 'Clerk Organization';
+          const resolvedName = clerkOrgName || 'Organization';
           await env.DB.prepare(
             `INSERT INTO organizations (id, clerk_org_id, name, slug, description, owner_user_id)
              VALUES (?, ?, ?, ?, ?, ?)`
           )
             .bind(
               newOrgId,
-              auth.orgId,
+              clerkOrgId,
               resolvedName,
               slugify(resolvedName) || newOrgId,
-              'Synced from active Clerk Organization',
-              auth.userId
+              'Synced from Clerk Organization',
+              ownerFallbackId
             )
             .run();
 
           if (userEmail) {
             const memId = 'om_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-            const role: AccessRole = auth.orgRole?.toLowerCase().includes('admin') ? 'owner' : 'editor';
+            const role: AccessRole = isAdminRole ? 'owner' : 'editor';
             await env.DB.prepare(
               `INSERT OR IGNORE INTO organization_members (id, organization_id, user_id, email, role, invited_by, status)
                VALUES (?, ?, ?, ?, ?, ?, 'active')`
@@ -125,9 +131,9 @@ export async function onRequest(context: any) {
               .run();
           }
         } else {
-          if (clerkOrgNameParam && existingMirror.name !== clerkOrgNameParam) {
+          if (clerkOrgName && existingMirror.name !== clerkOrgName) {
             await env.DB.prepare('UPDATE organizations SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-              .bind(clerkOrgNameParam, existingMirror.id)
+              .bind(clerkOrgName, existingMirror.id)
               .run();
           }
 
@@ -140,14 +146,16 @@ export async function onRequest(context: any) {
               .bind(existingMirror.id, auth.userId, userEmail)
               .first();
 
+            const mappedRole: AccessRole =
+              existingMirror.owner_user_id === auth.userId ? 'owner' : isAdminRole ? 'admin' : 'editor';
+
             if (!existingMem) {
               const memId = 'om_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-              const clerkRole: AccessRole = auth.orgRole?.toLowerCase().includes('admin') ? 'admin' : 'editor';
               await env.DB.prepare(
                 `INSERT OR IGNORE INTO organization_members (id, organization_id, user_id, email, role, invited_by, status)
                  VALUES (?, ?, ?, ?, ?, ?, 'active')`
               )
-                .bind(memId, existingMirror.id, auth.userId, userEmail, clerkRole, auth.userId)
+                .bind(memId, existingMirror.id, auth.userId, userEmail, mappedRole, auth.userId)
                 .run();
             } else {
               await env.DB.prepare(
@@ -160,6 +168,43 @@ export async function onRequest(context: any) {
             }
           }
         }
+      };
+
+      // Auto-sync ALL Clerk Organization memberships for this user so invited/accepted orgs always appear
+      if (env?.CLERK_SECRET_KEY) {
+        try {
+          const memListRes = await fetch(
+            `https://api.clerk.com/v1/users/${encodeURIComponent(auth.userId)}/organization_memberships?limit=100`,
+            {
+              headers: {
+                Authorization: `Bearer ${env.CLERK_SECRET_KEY}`,
+                Accept: 'application/json'
+              },
+              signal: AbortSignal.timeout(4000)
+            }
+          );
+          if (memListRes.ok) {
+            const memListJson: any = await memListRes.json().catch(() => ({}));
+            const memItems: any[] = Array.isArray(memListJson?.data)
+              ? memListJson.data
+              : Array.isArray(memListJson)
+              ? memListJson
+              : [];
+            for (const m of memItems) {
+              const cOrgId = String(m?.organization?.id || '').trim();
+              if (!cOrgId) continue;
+              const cOrgName = String(m?.organization?.name || '').trim() || 'Organization';
+              const cRole = String(m?.role || '');
+              const ownerFallback = cRole.toLowerCase().includes('admin') ? auth.userId : 'clerk_external';
+              await ensureClerkOrgMirror(cOrgId, cOrgName, cRole, ownerFallback);
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Also ensure active session auth.orgId is mirrored
+      if (auth.orgId) {
+        await ensureClerkOrgMirror(auth.orgId, clerkOrgNameParam || 'Clerk Organization', auth.orgRole, auth.userId);
       }
 
       const [ownedOrgs, memberOrgs, clerkOrgs] = await Promise.all([
@@ -395,19 +440,44 @@ export async function onRequest(context: any) {
 
         const skipCustomEmail = Boolean(body.skipCustomEmail);
         let clerkInvitationSent = false;
+        let clerkError: string | undefined;
 
         if (!skipCustomEmail && access.organization.clerk_org_id && env?.CLERK_SECRET_KEY) {
           try {
             const clerkRole = safeRole === 'admin' ? 'org:admin' : 'org:member';
+            const clerkHeaders = {
+              Authorization: `Bearer ${env.CLERK_SECRET_KEY}`,
+              'Content-Type': 'application/json',
+              Accept: 'application/json'
+            };
+
+            // Revoke stale pending invitations for this email so Clerk sends a fresh link
+            const pendRes = await fetch(
+              `https://api.clerk.com/v1/organizations/${encodeURIComponent(access.organization.clerk_org_id)}/invitations?status=pending&limit=50`,
+              { headers: clerkHeaders }
+            );
+            if (pendRes.ok) {
+              const pendData: any = await pendRes.json().catch(() => ({}));
+              const pendItems: any[] = Array.isArray(pendData?.data) ? pendData.data : [];
+              for (const inv of pendItems) {
+                if (String(inv?.email_address || '').toLowerCase().trim() === rawEmail && inv?.id) {
+                  await fetch(
+                    `https://api.clerk.com/v1/organizations/${encodeURIComponent(access.organization.clerk_org_id)}/invitations/${encodeURIComponent(inv.id)}/revoke`,
+                    {
+                      method: 'POST',
+                      headers: clerkHeaders,
+                      body: JSON.stringify({ requesting_user_id: auth.userId })
+                    }
+                  ).catch(() => {});
+                }
+              }
+            }
+
             const clerkInvRes = await fetch(
               `https://api.clerk.com/v1/organizations/${encodeURIComponent(access.organization.clerk_org_id)}/invitations`,
               {
                 method: 'POST',
-                headers: {
-                  Authorization: `Bearer ${env.CLERK_SECRET_KEY}`,
-                  'Content-Type': 'application/json',
-                  Accept: 'application/json'
-                },
+                headers: clerkHeaders,
                 body: JSON.stringify({
                   email_address: rawEmail,
                   inviter_user_id: auth.userId,
@@ -418,6 +488,24 @@ export async function onRequest(context: any) {
             );
             if (clerkInvRes.ok) {
               clerkInvitationSent = true;
+            } else {
+              const errJson: any = await clerkInvRes.json().catch(() => ({}));
+              const msg = String(errJson?.errors?.[0]?.long_message || errJson?.errors?.[0]?.message || '');
+              if (msg.toLowerCase().includes('already a member') || msg.toLowerCase().includes('already belongs')) {
+                clerkInvitationSent = true;
+                if (userRow?.id) {
+                  await fetch(
+                    `https://api.clerk.com/v1/organizations/${encodeURIComponent(access.organization.clerk_org_id)}/memberships/${encodeURIComponent(userRow.id)}`,
+                    {
+                      method: 'PATCH',
+                      headers: clerkHeaders,
+                      body: JSON.stringify({ role: clerkRole })
+                    }
+                  ).catch(() => {});
+                }
+              } else if (msg) {
+                clerkError = msg;
+              }
             }
           } catch (_) {}
         }
@@ -439,7 +527,7 @@ export async function onRequest(context: any) {
           .bind(orgId)
           .all();
 
-        return json({ success: true, clerkInvitationSent, members: memRows.results || [] }, 200);
+        return json({ success: true, clerkInvitationSent, clerkError, members: memRows.results || [] }, 200);
       }
 
       if (action === 'update_member') {
@@ -502,6 +590,32 @@ export async function onRequest(context: any) {
       if (!access) return json({ error: 'Organization not found' }, 404);
       if (!canManageProject(access.role)) {
         return json({ error: 'Only organization owners or admins can delete an organization.' }, 403);
+      }
+
+      // Delete the organization in Clerk via Backend API (bypasses frontend session reverification)
+      if (access.organization.clerk_org_id && env?.CLERK_SECRET_KEY) {
+        try {
+          const clerkDelRes = await fetch(
+            `https://api.clerk.com/v1/organizations/${encodeURIComponent(access.organization.clerk_org_id)}`,
+            {
+              method: 'DELETE',
+              headers: {
+                Authorization: `Bearer ${env.CLERK_SECRET_KEY}`,
+                Accept: 'application/json'
+              }
+            }
+          );
+          if (!clerkDelRes.ok && clerkDelRes.status !== 404) {
+            const errJson: any = await clerkDelRes.json().catch(() => ({}));
+            const errMsg =
+              errJson?.errors?.[0]?.long_message ||
+              errJson?.errors?.[0]?.message ||
+              `Clerk failed to delete organization (${clerkDelRes.status})`;
+            return json({ error: errMsg }, 502);
+          }
+        } catch (clerkErr: any) {
+          return json({ error: clerkErr?.message || 'Failed to delete organization in Clerk.' }, 502);
+        }
       }
 
       // Safely unassign projects back to Personal Workspace rather than deleting user websites!

@@ -57,6 +57,7 @@ import './OrganizationDashboard.css';
 export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ scopedOrg }) => {
   const {
     organizations,
+    pendingClerkInvitations,
     projects,
     trashedProjects,
     activeOrgId,
@@ -66,9 +67,11 @@ export const OrganizationDashboard: React.FC<{ scopedOrg?: Organization }> = ({ 
     loading,
     preferredOrgRedirectPath,
     syncClerkOrganization,
+    acceptClerkInvitation,
     isSandboxMode,
     refreshWorkspace
   } = useWorkspace();
+  const [acceptingInviteId, setAcceptingInviteId] = useState<string | null>(null);
   const { getToken } = useAuth();
   const { openCreateOrganization } = useClerk();
   const location = useLocation();
@@ -706,6 +709,56 @@ const handleBulkAssignOrg = async () => {
                 <RotateCcw size={13} /> Reset Sample Projects
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Pending Clerk Organization Invitations Banner */}
+        {pendingClerkInvitations.length > 0 && (
+          <div className="pending-invite-banner">
+            {pendingClerkInvitations.map((inv) => (
+              <div key={inv.id} className="pending-invite-row">
+                <div className="pending-invite-info">
+                  <div className="pending-invite-icon">
+                    <Building2 size={18} />
+                  </div>
+                  <div>
+                    <div className="pending-invite-title">
+                      You have a pending invitation to join <strong>{inv.orgName}</strong>
+                    </div>
+                    <div className="pending-invite-desc">
+                      Accept this invitation to open {inv.orgName} and access its shared projects immediately.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={acceptingInviteId !== null}
+                  onClick={async () => {
+                    setAcceptingInviteId(inv.id);
+                    try {
+                      const res = await acceptClerkInvitation(inv.id);
+                      if (res.ok && res.orgPath) {
+                        navigate(res.orgPath, { replace: true });
+                      } else if (!res.ok && res.error) {
+                        alert(res.error);
+                      }
+                    } finally {
+                      setAcceptingInviteId(null);
+                    }
+                  }}
+                  className="free-tier-banner-cta"
+                  style={{ border: 'none', cursor: 'pointer' }}
+                >
+                  {acceptingInviteId === inv.id ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" /> Joining...
+                    </>
+                  ) : (
+                    <>Accept &amp; Open &rarr;</>
+                  )}
+                </button>
+              </div>
+            ))}
           </div>
         )}
 

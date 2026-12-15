@@ -15,6 +15,14 @@ import {
 
 export type ActiveOrgScope = 'all' | 'personal' | 'shared' | 'trash' | string;
 
+export interface PendingClerkInvitation {
+  id: string;
+  clerkOrgId: string;
+  orgName: string;
+  role: string;
+  createdAt?: string;
+}
+
 interface WorkspaceContextValue {
   userTier: 'free' | 'pro' | 'custom';
   workspaceLimit: number;
@@ -29,6 +37,7 @@ interface WorkspaceContextValue {
   activeClerkMirrorOrg: Organization | null;
   preferredOrgRedirectPath: string | null;
   organizations: Organization[];
+  pendingClerkInvitations: PendingClerkInvitation[];
   projects: Project[];
   trashedProjects: Project[];
   activeOrgId: ActiveOrgScope;
@@ -37,6 +46,7 @@ interface WorkspaceContextValue {
   isSandboxMode: boolean;
   refreshWorkspace: () => Promise<void>;
   syncClerkOrganization: (targetClerkOrgId: string | null) => Promise<void>;
+  acceptClerkInvitation: (invitationId: string) => Promise<{ ok: boolean; orgPath?: string; error?: string }>;
   removeOrganization: (org: Organization) => Promise<{ ok: boolean; error?: string }>;
   getProjectById: (id?: string) => Project | undefined;
   getOrganizationById: (id?: string) => Organization | undefined;
@@ -56,6 +66,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   activeClerkMirrorOrg: null,
   preferredOrgRedirectPath: null,
   organizations: [],
+  pendingClerkInvitations: [],
   projects: [],
   trashedProjects: [],
   activeOrgId: 'all',
@@ -64,6 +75,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   isSandboxMode: false,
   refreshWorkspace: async () => {},
   syncClerkOrganization: async () => {},
+  acceptClerkInvitation: async () => ({ ok: false }),
   removeOrganization: async () => ({ ok: false }),
   getProjectById: () => undefined,
   getOrganizationById: () => undefined
@@ -75,7 +87,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const { isLoaded, isSignedIn, orgId, orgRole, getToken } = useAuth();
   const { user } = useUser();
   const { organization: clerkOrg } = useOrganization();
-  const { userMemberships, setActive } = useOrganizationList({ userMemberships: { infinite: true } });
+  const { userMemberships, userInvitations, setActive } = useOrganizationList({
+    userMemberships: { infinite: true },
+    userInvitations: { infinite: true }
+  });
 
   const [userTier, setUserTier] = useState<'free' | 'pro' | 'custom'>('free');
   const [workspaceLimit, setWorkspaceLimit] = useState<number>(0);
@@ -370,6 +385,75 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [organizations]
   );
 
+  const pendingClerkInvitations = useMemo<PendingClerkInvitation[]>(() => {
+    if (isSandboxMode || !isSignedIn) return [];
+    const list = userInvitations?.data || [];
+    return list
+      .filter((inv: any) => inv && (!inv.status || inv.status === 'pending'))
+      .map((inv: any) => ({
+        id: String(inv.id || ''),
+        clerkOrgId: String(inv.publicOrganizationData?.id || ''),
+        orgName: String(inv.publicOrganizationData?.name || 'Organization'),
+        role: String(inv.role || 'org:member'),
+        createdAt: inv.createdAt ? String(inv.createdAt) : undefined
+      }))
+      .filter((inv) => Boolean(inv.id));
+  }, [isSandboxMode, isSignedIn, userInvitations?.data]);
+
+  const acceptClerkInvitation = useCallback(
+    async (invitationId: string): Promise<{ ok: boolean; orgPath?: string; error?: string }> => {
+      if (isSandboxMode) return { ok: false, error: 'Not supported in sandbox mode' };
+      try {
+        const inv: any = (userInvitations?.data || []).find((i: any) => i.id === invitationId);
+        if (!inv) {
+          return { ok: false, error: 'Invitation not found or already accepted.' };
+        }
+        const targetClerkOrgId = String(inv.publicOrganizationData?.id || '');
+        if (typeof inv.accept === 'function') {
+          await inv.accept();
+        }
+        if (targetClerkOrgId && setActive) {
+          try {
+            await setActive({ organization: targetClerkOrgId });
+          } catch (_) {}
+        }
+        if (userMemberships?.revalidate) {
+          await userMemberships.revalidate().catch(() => {});
+        }
+        if (userInvitations?.revalidate) {
+          await userInvitations.revalidate().catch(() => {});
+        }
+        await loadWorkspace();
+
+        let orgPath = '/organization';
+        if (targetClerkOrgId) {
+          const token = await getToken();
+          if (token) {
+            const orgRes = await fetch('/api/organizations', {
+              headers: { Authorization: `Bearer ${token}` }
+            });
+            const orgJson = await orgRes.json().catch(() => ({}));
+            const mirror = (orgJson?.organizations || []).find(
+              (o: any) => o.clerk_org_id === targetClerkOrgId
+            );
+            if (mirror?.id) {
+              orgPath = `/organizations/${encodeURIComponent(mirror.id)}`;
+            }
+          }
+        }
+        return { ok: true, orgPath };
+      } catch (err: any) {
+        const msg =
+          err?.errors?.[0]?.longMessage ||
+          err?.errors?.[0]?.message ||
+          err?.message ||
+          'Failed to accept organization invitation';
+        return { ok: false, error: msg };
+      }
+    },
+    [isSandboxMode, userInvitations, userMemberships, setActive, loadWorkspace, getToken]
+  );
+
   const removeOrganization = useCallback(
     async (org: Organization): Promise<{ ok: boolean; error?: string }> => {
       if (isSandboxMode) {
@@ -379,27 +463,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       try {
-        if (org.clerk_org_id) {
-          const membershipOrg = userMemberships.data?.find(
-            (m) => m.organization.id === org.clerk_org_id
-          )?.organization;
-          const clerkOrgObj =
-            clerkOrg?.id === org.clerk_org_id ? clerkOrg : membershipOrg;
-
-          const nextOrgId = userMemberships.data?.find(
-            (m) => m.organization.id !== org.clerk_org_id
-          )?.organization.id;
-
-          if (clerkOrgObj) {
-            await clerkOrgObj.destroy();
-          }
-
-          if (orgId === org.clerk_org_id && setActive && nextOrgId) {
-            try {
-              await setActive({ organization: nextOrgId });
-            } catch (_) {}
-          }
-        }
+        const nextOrgId = org.clerk_org_id
+          ? userMemberships.data?.find((m) => m.organization.id !== org.clerk_org_id)?.organization.id || null
+          : null;
 
         const token = await getToken();
         if (!token) {
@@ -416,9 +482,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return { ok: false, error: data.error || 'Failed to delete organization' };
         }
 
+        if (org.clerk_org_id && orgId === org.clerk_org_id && setActive) {
+          try {
+            await setActive({ organization: nextOrgId });
+          } catch (_) {}
+        }
+
         if (userMemberships.revalidate) {
           try {
             await userMemberships.revalidate();
+          } catch (_) {}
+        }
+        if (userInvitations?.revalidate) {
+          try {
+            await userInvitations.revalidate();
           } catch (_) {}
         }
 
@@ -433,7 +510,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { ok: false, error: msg };
       }
     },
-    [isSandboxMode, clerkOrg, orgId, userMemberships, setActive, getToken, loadWorkspace]
+    [isSandboxMode, orgId, userMemberships, userInvitations, setActive, getToken, loadWorkspace]
   );
 
   return (
@@ -452,6 +529,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activeClerkMirrorOrg,
         preferredOrgRedirectPath,
         organizations,
+        pendingClerkInvitations,
         projects,
         trashedProjects,
         activeOrgId,
@@ -460,6 +538,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isSandboxMode,
         refreshWorkspace: loadWorkspace,
         syncClerkOrganization,
+        acceptClerkInvitation,
         removeOrganization,
         getProjectById,
         getOrganizationById

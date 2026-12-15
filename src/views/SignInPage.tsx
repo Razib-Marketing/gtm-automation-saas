@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { SignIn, ClerkLoaded, ClerkLoading, useAuth, useSession } from '@clerk/react';
+import { useState, useEffect, useRef } from 'react';
+import { SignIn, ClerkLoaded, ClerkLoading, useAuth, useSession, useOrganizationList } from '@clerk/react';
 import { useLocation, useNavigate, Link } from '../lib/router';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { BackgroundMesh } from '../components/ui/BackgroundMesh';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { X, Loader2, AlertCircle } from 'lucide-react';
@@ -21,6 +22,11 @@ const getDashboardUrl = () => {
 export const SignInPage = () => {
   const { isLoaded, isSignedIn } = useAuth();
   const { session } = useSession();
+  const { userInvitations, userMemberships, setActive } = useOrganizationList({
+    userInvitations: { infinite: true },
+    userMemberships: { infinite: true }
+  });
+  const { refreshWorkspace } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const isSsoCallback = location.pathname.includes('sso-callback');
@@ -29,6 +35,48 @@ export const SignInPage = () => {
     location.search.includes('__clerk_invitation_token');
   const [tookTooLong, setTookTooLong] = useState(false);
   const [ssoStalled, setSsoStalled] = useState(false);
+  const handledTicketRef = useRef(false);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !hasClerkTicket || handledTicketRef.current) return;
+    if (!userInvitations || !userMemberships || userInvitations.isLoading || userMemberships.isLoading) return;
+    handledTicketRef.current = true;
+
+    const finalizeInviteForSignedInUser = async () => {
+      try {
+        const pending = userInvitations.data || [];
+        let activatedOrgId: string | null = null;
+        for (const inv of pending) {
+          try {
+            if (typeof inv.accept === 'function') {
+              await inv.accept();
+            }
+            if (!activatedOrgId && inv.publicOrganizationData?.id) {
+              activatedOrgId = inv.publicOrganizationData.id;
+            }
+          } catch (_) {}
+        }
+        if (!activatedOrgId && userMemberships.data?.length) {
+          activatedOrgId = userMemberships.data[userMemberships.data.length - 1]?.organization?.id || null;
+        }
+        if (activatedOrgId && setActive) {
+          await setActive({ organization: activatedOrgId }).catch(() => {});
+        }
+        await userMemberships.revalidate?.().catch(() => {});
+        await userInvitations.revalidate?.().catch(() => {});
+        await refreshWorkspace();
+      } finally {
+        const target = getDashboardUrl();
+        if (/^https?:\/\//i.test(target) && new URL(target).origin !== window.location.origin) {
+          window.location.replace(target);
+        } else {
+          navigate('/organization', { replace: true });
+        }
+      }
+    };
+
+    finalizeInviteForSignedInUser();
+  }, [isLoaded, isSignedIn, hasClerkTicket, userInvitations, userMemberships, setActive, refreshWorkspace, navigate]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -102,10 +150,12 @@ export const SignInPage = () => {
           </div>
         </ClerkLoading>
         <ClerkLoaded>
-          {isLoaded && isSignedIn && !hasClerkTicket ? (
+          {isLoaded && isSignedIn ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem', textAlign: 'center' }}>
               <Loader2 className="animate-spin" size={36} color="#00F0FF" />
-              <p style={{ color: '#E5E7EB', fontSize: '1rem', fontWeight: 500 }}>Redirecting to your workspace...</p>
+              <p style={{ color: '#E5E7EB', fontSize: '1rem', fontWeight: 500 }}>
+                {hasClerkTicket ? 'Accepting your organization invitation...' : 'Redirecting to your workspace...'}
+              </p>
             </div>
           ) : (
             <>

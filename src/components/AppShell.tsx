@@ -82,9 +82,19 @@ const AppLayoutContent: React.FC<{ children: React.ReactNode }> = ({ children })
     pathname.startsWith('/choose-organization');
 
   useEffect(() => {
-    if (isMarketingDomain && isInnerApp && typeof window !== 'undefined') {
+    if (typeof window === 'undefined') return;
+    const search = window.location.search || '';
+    const hasClerkInvite = search.includes('__clerk_ticket') || search.includes('__clerk_invitation_token');
+
+    if (hasClerkInvite && !pathname.startsWith('/sign-up') && !pathname.startsWith('/sign-in')) {
+      const targetBase = isMarketingDomain ? 'https://app.gtmobserver.com' : '';
+      window.location.replace(`${targetBase}/sign-up${search}${window.location.hash || ''}`);
+      return;
+    }
+
+    if (isMarketingDomain && isInnerApp) {
       window.location.replace(
-        `https://app.gtmobserver.com${pathname}${window.location.search}${window.location.hash}`
+        `https://app.gtmobserver.com${pathname}${search}${window.location.hash}`
       );
     }
   }, [pathname, isMarketingDomain, isInnerApp]);
