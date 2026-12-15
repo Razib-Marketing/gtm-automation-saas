@@ -1,6 +1,6 @@
 import { getGoogleAccessToken, extractClerkUserId } from './_utils';
 import { isValidGtmWorkspacePath, isUnlimitedAdminEmail, verifyClerkAuth } from '../_security';
-import { safaraTemplate, synxisTemplate, ihotelierTemplate, windsurferTemplate, mewsTemplate, woocommerceTemplate, getBasicTemplate } from './templates/index';
+import { safaraTemplate, synxisTemplate, ihotelierTemplate, windsurferTemplate, mewsTemplate, woocommerceTemplate, getBasicTemplate, getVanityHotelTemplate } from './templates/index';
 
 // Only used for payload generation
 
@@ -16,10 +16,32 @@ function getModulePayloads(moduleId, measurementId, config: any = {}, globalFbPi
   else if (moduleId === 'hotel_windsurfers') baseTemplate = windsurferTemplate;
   else if (moduleId === 'hotel_mews') baseTemplate = mewsTemplate;
   else if (moduleId === 'ecom_woocommerce') baseTemplate = woocommerceTemplate;
+  else if (moduleId.startsWith('vanity_')) baseTemplate = getVanityHotelTemplate(moduleId, config);
   else if (moduleId.startsWith('basic_')) baseTemplate = getBasicTemplate(moduleId);
-  
+
   if (baseTemplate) {
     template = JSON.parse(JSON.stringify(baseTemplate)); // deep clone
+    if (moduleId.startsWith('vanity_')) {
+      if (config.enableFb && globalFbPixelId) {
+        template.tags.push({
+          name: 'fb_booking_entrance',
+          type: 'html',
+          parameter: [{ type: 'template', key: 'html', value: `<script>\n  fbq('track', 'InitiateCheckout');\n</script>` }],
+          firingTriggerId: ['dummy_vanity_booking_entrance']
+        });
+      }
+      if (config.enableAds && config.adsLabel && globalGoogleAdsId) {
+        template.tags.push({
+          name: 'gads_booking_entrance',
+          type: 'awct',
+          parameter: [
+            { type: 'template', key: 'conversionId', value: globalGoogleAdsId },
+            { type: 'template', key: 'conversionLabel', value: config.adsLabel }
+          ],
+          firingTriggerId: ['dummy_vanity_booking_entrance']
+        });
+      }
+    }
   } else {
     // LEGACY MODULES (Converted to template format)
     let triggerPayload;

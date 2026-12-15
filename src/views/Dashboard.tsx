@@ -166,6 +166,98 @@ export const TRACKING_MODULES = [
       { id: 'hotel_ihotelier', title: 'Standard E-Commerce', description: 'Main tracking suite for iHotelier' },
       { id: 'hotel_ihotelier_entrance', title: 'Booking Entrance', description: 'Fires when user clicks iHotelier link' }
     ]
+  },
+
+  // Vanity Hotel Site (Brand URL + Header Widget + Universal Booking CTA Fallback)
+  {
+    id: 'vanity_universal',
+    category: 'Vanity Hotel Site',
+    title: 'Universal Brand Hotel (All Chains + Header Widget Fallback)',
+    description: 'Fires booking_entrance on any major brand CRS URL, header booking widget submit, or "Book Now" / "Check Availability" / "Reserve" CTA clicks.'
+  },
+  {
+    id: 'vanity_marriott',
+    category: 'Vanity Hotel Site',
+    title: 'Marriott International (Marriott, Ritz-Carlton, Edition)',
+    description: 'Fires booking_entrance on Marriott reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_hilton',
+    category: 'Vanity Hotel Site',
+    title: 'Hilton Worldwide (Hilton, DoubleTree, Hampton, Waldorf)',
+    description: 'Fires booking_entrance on Hilton reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_ihg',
+    category: 'Vanity Hotel Site',
+    title: 'IHG Hotels & Resorts (IHG, Holiday Inn, Crowne Plaza, Kimpton)',
+    description: 'Fires booking_entrance on IHG reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_hyatt',
+    category: 'Vanity Hotel Site',
+    title: 'Hyatt Hotels (Hyatt, Andaz, Thompson, Alila)',
+    description: 'Fires booking_entrance on Hyatt reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_wyndham',
+    category: 'Vanity Hotel Site',
+    title: 'Wyndham Hotels & Resorts (Wyndham, La Quinta, Ramada, Days Inn)',
+    description: 'Fires booking_entrance on Wyndham reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_choice',
+    category: 'Vanity Hotel Site',
+    title: 'Choice Hotels (Choice, Cambria, Country Inn, Radisson Americas)',
+    description: 'Fires booking_entrance on Choice Hotels reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_bestwestern',
+    category: 'Vanity Hotel Site',
+    title: 'Best Western / BWH (Best Western, WorldHotels, SureStay)',
+    description: 'Fires booking_entrance on Best Western reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_radisson',
+    category: 'Vanity Hotel Site',
+    title: 'Radisson Hotel Group (Radisson, Park Plaza, Park Inn)',
+    description: 'Fires booking_entrance on Radisson reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_accor',
+    category: 'Vanity Hotel Site',
+    title: 'Accor Hotels (ALL.accor, Fairmont, Sofitel, Novotel)',
+    description: 'Fires booking_entrance on Accor reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_sonesta',
+    category: 'Vanity Hotel Site',
+    title: 'Sonesta International (Sonesta, Red Lion)',
+    description: 'Fires booking_entrance on Sonesta reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_omni',
+    category: 'Vanity Hotel Site',
+    title: 'Omni Hotels & Resorts',
+    description: 'Fires booking_entrance on Omni Hotels reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_loews',
+    category: 'Vanity Hotel Site',
+    title: 'Loews Hotels',
+    description: 'Fires booking_entrance on Loews Hotels reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_drury',
+    category: 'Vanity Hotel Site',
+    title: 'Drury Hotels',
+    description: 'Fires booking_entrance on Drury Hotels reservation links, header booking widget submits, and smart booking CTA buttons.'
+  },
+  {
+    id: 'vanity_fourseasons',
+    category: 'Vanity Hotel Site',
+    title: 'Four Seasons Hotels & Resorts',
+    description: 'Fires booking_entrance on Four Seasons reservation links, header booking widget submits, and smart booking CTA buttons.'
   }
 ];
 
@@ -1305,6 +1397,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                   const formCategories = ['WordPress Ecosystem', 'Marketing Automation', 'Hospitality & Niche', 'Website Builders & General'];
                   let activeFormCategory: string | null = null;
                   let activeBookingEngine: string | null = null;
+                  let activeVanityBrand: string | null = null;
 
                   for (const id of selectedModules) {
                     const mod = TRACKING_MODULES.find(m => m.id === id);
@@ -1314,6 +1407,9 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                       }
                       if (mod.category === 'Hotel Booking Engines') {
                         activeBookingEngine = mod.id.replace('_entrance', '');
+                      }
+                      if (mod.category === 'Vanity Hotel Site') {
+                        activeVanityBrand = mod.id;
                       }
                     }
                   }
@@ -1328,6 +1424,9 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                         return true;
                       }
                     }
+                    if (modCategory === 'Vanity Hotel Site' && activeVanityBrand && modId !== activeVanityBrand) {
+                      return true;
+                    }
                     return false;
                   };
 
@@ -1335,6 +1434,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                     'Basic & Outbound Clicks',
                     'E-Commerce',
                     'Hotel Booking Engines',
+                    'Vanity Hotel Site',
                     'WordPress Ecosystem',
                     'Marketing Automation',
                     'Hospitality & Niche',
