@@ -83,6 +83,7 @@ export const ProjectOnboarding: React.FC = () => {
 
   // Step 2: Google Analytics (GA4)
   const [localGoogleConnected, setLocalGoogleConnected] = useState(googleConnected);
+  const [usingOrgGoogleConnection, setUsingOrgGoogleConnection] = useState(false);
   const [ga4Properties, setGa4Properties] = useState<any[]>([]);
   const [loadingGa4, setLoadingGa4] = useState(false);
   const [selectedGa4PropertyId, setSelectedGa4PropertyId] = useState('');
@@ -165,6 +166,32 @@ export const ProjectOnboarding: React.FC = () => {
   }, [googleConnected]);
 
   useEffect(() => {
+    if (isSandboxMode || !organizationId) {
+      setUsingOrgGoogleConnection(false);
+      return;
+    }
+    let cancelled = false;
+    const checkOrgGoogle = async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch(`/api/auth/status?organizationId=${encodeURIComponent(organizationId)}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok) {
+          setLocalGoogleConnected(Boolean(data.hasAuth));
+          setUsingOrgGoogleConnection(Boolean(data.usingSharedConnection));
+        }
+      } catch (_) {}
+    };
+    checkOrgGoogle();
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId, isSandboxMode, getToken]);
+
+  useEffect(() => {
     if (user?.primaryEmailAddress?.emailAddress && alertEmails === 'alerts@example.com') {
       setAlertEmails(user.primaryEmailAddress.emailAddress);
     }
@@ -212,9 +239,10 @@ export const ProjectOnboarding: React.FC = () => {
         if (!token) return;
         const headers = { Authorization: `Bearer ${token}` };
 
+        const orgQuery = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
         const [ga4Res, gtmRes] = await Promise.all([
-          fetch('/api/ga4/properties', { headers }),
-          fetch('/api/gtm/accounts', { headers })
+          fetch(`/api/ga4/properties${orgQuery}`, { headers }),
+          fetch(`/api/gtm/accounts${orgQuery}`, { headers })
         ]);
         const ga4Data = await ga4Res.json().catch(() => ({}));
         const gtmData = await gtmRes.json().catch(() => ({}));
@@ -234,7 +262,7 @@ export const ProjectOnboarding: React.FC = () => {
     };
 
     loadGoogleResources();
-  }, [localGoogleConnected, isSandboxMode, getToken]);
+  }, [localGoogleConnected, organizationId, isSandboxMode, getToken]);
 
   // Load GTM containers when GTM account changes
   useEffect(() => {
@@ -259,7 +287,8 @@ export const ProjectOnboarding: React.FC = () => {
       setLoadingGtm(true);
       try {
         const token = await getToken();
-        const res = await fetch(`/api/gtm/containers?accountId=${selectedGtmAccountId}`, {
+        const orgQuery = organizationId ? `&organizationId=${encodeURIComponent(organizationId)}` : '';
+        const res = await fetch(`/api/gtm/containers?accountId=${encodeURIComponent(selectedGtmAccountId)}${orgQuery}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json().catch(() => ({}));
@@ -302,8 +331,9 @@ export const ProjectOnboarding: React.FC = () => {
       try {
         const token = await getToken();
         const containerPath = `accounts/${selectedGtmAccountId}/containers/${selectedGtmContainerId}`;
+        const orgQuery = organizationId ? `&organizationId=${encodeURIComponent(organizationId)}` : '';
         const res = await fetch(
-          `/api/gtm/workspaces?containerPath=${encodeURIComponent(containerPath)}`,
+          `/api/gtm/workspaces?containerPath=${encodeURIComponent(containerPath)}${orgQuery}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const data = await res.json().catch(() => ({}));
@@ -494,7 +524,8 @@ export const ProjectOnboarding: React.FC = () => {
         gtmContainerPublicId: selectedGtmContainerObj?.publicId || null,
         gtmWorkspaceId: selectedGtmWorkspaceId || null,
         gtmWorkspaceName: selectedGtmWorkspaceObj?.name || null,
-        measurementId: measurementId.trim() || null
+        measurementId: measurementId.trim() || null,
+        useOrgConnection: usingOrgGoogleConnection
       };
 
       let createdProjectId = '';
@@ -1030,24 +1061,29 @@ export const ProjectOnboarding: React.FC = () => {
                             fontWeight: 600
                           }}
                         >
-                          <CheckCircle2 size={16} /> Google Account Connected
+                          <CheckCircle2 size={16} />
+                          {usingOrgGoogleConnection
+                            ? "Using Organization Owner's Google Connection (Cloudflare D1)"
+                            : 'Google Account Connected'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={handleDisconnectGoogle}
-                          style={{
-                            background: 'rgba(239, 68, 68, 0.1)',
-                            color: '#FCA5A5',
-                            border: '1px solid rgba(239, 68, 68, 0.28)',
-                            padding: '0.32rem 0.7rem',
-                            borderRadius: '0.45rem',
-                            fontSize: '0.76rem',
-                            fontWeight: 600,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          Disconnect
-                        </button>
+                        {!usingOrgGoogleConnection && (
+                          <button
+                            type="button"
+                            onClick={handleDisconnectGoogle}
+                            style={{
+                              background: 'rgba(239, 68, 68, 0.1)',
+                              color: '#FCA5A5',
+                              border: '1px solid rgba(239, 68, 68, 0.28)',
+                              padding: '0.32rem 0.7rem',
+                              borderRadius: '0.45rem',
+                              fontSize: '0.76rem',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Disconnect
+                          </button>
+                        )}
                       </div>
                       <div className="onboarding-search-wrap">
                         <Search size={15} className="onboarding-search-icon" />

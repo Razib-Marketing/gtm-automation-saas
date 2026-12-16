@@ -1,5 +1,5 @@
-import { getGoogleAccessToken, extractClerkUserId } from './_utils';
-import { isValidGtmWorkspacePath, isUnlimitedAdminEmail, verifyClerkAuth } from '../_security';
+import { resolveGoogleTokenContext, getErrorStatus } from './_utils';
+import { isValidGtmWorkspacePath } from '../_security';
 import { safaraTemplate, synxisTemplate, ihotelierTemplate, windsurferTemplate, mewsTemplate, woocommerceTemplate, getBasicTemplate, getVanityHotelTemplate } from './templates/index';
 
 // Only used for payload generation
@@ -366,7 +366,7 @@ export async function onRequest(context) {
   }
 
   try {
-    const { containerPath, moduleIds, measurementId, isNewGTM, customFormEvents, moduleConfigs, fbPixelId, googleAdsId } = await request.json();
+    const { containerPath, moduleIds, measurementId, isNewGTM, customFormEvents, moduleConfigs, fbPixelId, googleAdsId, projectId } = await request.json();
 
     if (!isValidGtmWorkspacePath(containerPath) || !measurementId || !Array.isArray(moduleIds)) {
       return new Response(JSON.stringify({ error: 'Missing or invalid required fields' }), {
@@ -382,14 +382,13 @@ export async function onRequest(context) {
       }
     }
 
-    const auth = await verifyClerkAuth(request, env);
-    const clerkUserId = auth?.userId || (await extractClerkUserId(request, env));
-    let userRow: any = null;
-    try {
-      userRow = await env.DB.prepare('SELECT email, subscription_tier FROM users WHERE id = ?').bind(clerkUserId).first();
-    } catch (_) {}
-    const isAdmin = isUnlimitedAdminEmail(auth?.email) || isUnlimitedAdminEmail(userRow?.email);
-    const tier = isAdmin ? 'custom' : (userRow?.subscription_tier || 'free');
+    const cleanProjectId = typeof projectId === 'string' ? projectId.trim() || null : null;
+    const tokenCtx = await resolveGoogleTokenContext(env, request, {
+      projectId: cleanProjectId,
+      requireEdit: Boolean(cleanProjectId)
+    });
+    const tier = tokenCtx.ownerTier;
+    const ownerAccountUserId = tokenCtx.project?.user_id || tokenCtx.auth.userId;
 
     if (tier === 'free') {
       const hasDisallowedModule = moduleIds.some(
@@ -421,7 +420,7 @@ export async function onRequest(context) {
         const rowsRes: any = await env.DB.prepare(
           'SELECT account_id FROM user_deployed_accounts WHERE user_id = ?'
         )
-          .bind(clerkUserId)
+          .bind(ownerAccountUserId)
           .all();
         let deployedAccountIds = (rowsRes?.results || [])
           .map((r: any) => String(r?.account_id || '').trim())
@@ -431,7 +430,7 @@ export async function onRequest(context) {
           const projAcctRes: any = await env.DB.prepare(
             "SELECT DISTINCT gtm_account_id FROM projects WHERE user_id = ? AND (status IS NULL OR status = 'active') AND gtm_account_id IS NOT NULL AND gtm_account_id != ''"
           )
-            .bind(clerkUserId)
+            .bind(ownerAccountUserId)
             .all();
           deployedAccountIds = (projAcctRes?.results || [])
             .map((r: any) => String(r?.gtm_account_id || '').trim())
@@ -455,7 +454,7 @@ export async function onRequest(context) {
       } catch (_) {}
     }
 
-    const accessToken = await getGoogleAccessToken(env, request);
+    const accessToken = tokenCtx.accessToken;
     const authHeader = `Bearer ${accessToken}`;
     let existingVarName = null;
 
@@ -639,8 +638,11 @@ export async function onRequest(context) {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
-  } catch (e) {
-    console.error("Internal Server Error:", e.message);
-    return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  } catch (e: any) {
+    console.error("Internal Server Error:", e?.message);
+    return new Response(JSON.stringify({ error: e?.message || 'Failed to generate GTM templates' }), {
+      status: getErrorStatus(e, 500),
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
 }

@@ -147,12 +147,38 @@ export async function ensureOrganizationsSchema(db: any) {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           UNIQUE(project_id, granted_to_email)
         )
+      `).run().catch(() => {}),
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS project_analytics_snapshots (
+          project_id TEXT PRIMARY KEY,
+          property_id TEXT NOT NULL,
+          summary_json TEXT NOT NULL,
+          chart_data_json TEXT NOT NULL,
+          top_events_json TEXT NOT NULL,
+          synced_by_user_id TEXT,
+          synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `).run().catch(() => {}),
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS project_gtm_snapshots (
+          project_id TEXT PRIMARY KEY,
+          container_path TEXT NOT NULL,
+          gtm_public_id TEXT,
+          tags_json TEXT NOT NULL,
+          triggers_json TEXT NOT NULL,
+          variables_json TEXT NOT NULL,
+          synced_by_user_id TEXT,
+          synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
       `).run().catch(() => {})
     ]);
 
     const orgMigrations = [
       'ALTER TABLE projects ADD COLUMN deleted_at TIMESTAMP',
       'ALTER TABLE projects ADD COLUMN organization_id TEXT',
+      'ALTER TABLE projects ADD COLUMN google_owner_user_id TEXT',
       'CREATE INDEX IF NOT EXISTS idx_projects_org ON projects(organization_id)',
       'CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status)',
       'CREATE INDEX IF NOT EXISTS idx_proj_access_pid ON project_access(project_id)',
@@ -160,7 +186,9 @@ export async function ensureOrganizationsSchema(db: any) {
       'CREATE INDEX IF NOT EXISTS idx_proj_access_uid ON project_access(granted_to_user_id)',
       'CREATE INDEX IF NOT EXISTS idx_org_members_oid ON organization_members(organization_id)',
       'CREATE INDEX IF NOT EXISTS idx_org_members_email ON organization_members(email)',
-      'CREATE INDEX IF NOT EXISTS idx_org_clerk_id ON organizations(clerk_org_id)'
+      'CREATE INDEX IF NOT EXISTS idx_org_clerk_id ON organizations(clerk_org_id)',
+      'CREATE INDEX IF NOT EXISTS idx_proj_analytics_prop ON project_analytics_snapshots(property_id)',
+      'CREATE INDEX IF NOT EXISTS idx_proj_gtm_path ON project_gtm_snapshots(container_path)'
     ];
     await Promise.all(orgMigrations.map((sql) => db.prepare(sql).run().catch(() => {})));
   });
@@ -186,6 +214,7 @@ export async function ensureProjectsSchema(db: any) {
           ga4_property_id TEXT,
           ga4_property_name TEXT,
           measurement_id TEXT,
+          google_owner_user_id TEXT,
           status TEXT DEFAULT 'active',
           deleted_at TIMESTAMP,
           organization_id TEXT,

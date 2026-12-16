@@ -5,6 +5,7 @@ import {
   ensureProjectsSchema,
   verifyClerkAuth,
   resolveProjectAccess,
+  canEditProject,
   isValidTimeHHMM,
   sanitizeTimezone,
   fetchGa4MetricLookups,
@@ -15,6 +16,7 @@ import {
   MonitorConditionInput,
   DateRangeSummary
 } from './_shared';
+import { findValidRefreshToken } from '../gtm/_utils';
 import { isValidGa4PropertyId } from '../_security';
 import { sendBrevoEmail, resolveBrevoSender } from '../_email';
 import { renderPdfFromHtml, responseToBase64, sanitizeFilename } from '../_pdf';
@@ -65,10 +67,13 @@ export async function onRequest(context: any) {
     for (const id of requestedIds) {
       const m: any = await env.DB.prepare(
         `SELECT m.*, u.schedule_time AS user_schedule_time, u.schedule_timezone AS user_schedule_timezone,
-                p.user_id AS project_owner_id
+                p.user_id AS project_owner_id,
+                p.google_owner_user_id AS project_google_owner_id,
+                o.owner_user_id AS org_owner_user_id
          FROM ga4_monitors m
          LEFT JOIN users u ON m.user_id = u.id
          LEFT JOIN projects p ON m.project_id = p.id
+         LEFT JOIN organizations o ON p.organization_id = o.id
          WHERE m.id = ?`
       ).bind(id).first();
 
@@ -82,7 +87,23 @@ export async function onRequest(context: any) {
       let canAccess = m.user_id === auth.userId;
       if (!canAccess && m.project_id) {
         const access = await resolveProjectAccess(env.DB, auth, m.project_id);
-        if (access) canAccess = true;
+        if (access) {
+          if (!canEditProject(access.role)) {
+            return new Response(JSON.stringify({ error: 'Viewers cannot trigger or test GA4 monitor alerts.' }), {
+              status: 403,
+              headers: { 'Content-Type': 'application/json' }
+            });
+          }
+          canAccess = true;
+        }
+      } else if (m.project_id) {
+        const access = await resolveProjectAccess(env.DB, auth, m.project_id);
+        if (access && !canEditProject(access.role)) {
+          return new Response(JSON.stringify({ error: 'Viewers cannot trigger or test GA4 monitor alerts.' }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
       }
       if (!canAccess) {
         return new Response(JSON.stringify({ error: 'Monitor not found or access denied' }), {
@@ -95,29 +116,18 @@ export async function onRequest(context: any) {
 
     const primaryMonitor = loadedMonitors[0];
 
-    // 1. Get User's Refresh Token (check primary monitor creator, then fallback to project owner / auth caller)
-    const candidateUserIds = Array.from(
-      new Set([
-        primaryMonitor.user_id,
-        primaryMonitor.project_owner_id,
-        auth.userId
-      ].filter(Boolean))
-    );
+    // 1. Resolve Google Refresh Token (OWNER-FIRST so shared collaborators inherit project owner's OAuth token)
+    const foundToken = await findValidRefreshToken(env.DB, [
+      primaryMonitor.project_google_owner_id,
+      primaryMonitor.project_owner_id,
+      primaryMonitor.org_owner_user_id,
+      primaryMonitor.user_id,
+      auth.userId
+    ]);
 
-    let userConn: any = null;
-    for (const uid of candidateUserIds) {
-      const conn = await env.DB.prepare(
-        'SELECT encrypted_refresh_token FROM gtm_connections WHERE user_id = ? ORDER BY created_at DESC LIMIT 1'
-      ).bind(uid).first();
-      if (conn?.encrypted_refresh_token && conn.encrypted_refresh_token !== 'no_refresh_token_provided') {
-        userConn = conn;
-        break;
-      }
-    }
-
-    if (!userConn) {
+    if (!foundToken) {
       return new Response(JSON.stringify({
-        error: 'Google account not connected or missing refresh token. Please re-authenticate Google on the Dashboard.'
+        error: 'Google account not connected or missing refresh token. Please ask the project owner to connect Google on the Dashboard.'
       }), { status: 400, headers: { 'Content-Type': 'application/json' } });
     }
 
@@ -128,7 +138,7 @@ export async function onRequest(context: any) {
       body: new URLSearchParams({
         client_id: env.GOOGLE_CLIENT_ID,
         client_secret: env.GOOGLE_CLIENT_SECRET,
-        refresh_token: userConn.encrypted_refresh_token,
+        refresh_token: foundToken.refreshToken,
         grant_type: 'refresh_token'
       })
     });
@@ -440,7 +450,7 @@ export async function onRequest(context: any) {
         ).bind(
           alertId,
           primaryMonitor.id,
-          primaryMonitor.user_id,
+          primaryMonitor.project_owner_id || primaryMonitor.user_id,
           primaryMonitor.project_id || null,
           primaryMonitor.property_name,
           summaryMetric,
@@ -456,7 +466,7 @@ export async function onRequest(context: any) {
         ).bind(
           alertId,
           primaryMonitor.id,
-          primaryMonitor.user_id,
+          primaryMonitor.project_owner_id || primaryMonitor.user_id,
           primaryMonitor.property_name,
           summaryMetric,
           conditionTypeSummary,

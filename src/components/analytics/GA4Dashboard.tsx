@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@clerk/react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Activity, Users, DollarSign, MousePointerClick } from 'lucide-react';
+import { Activity, Users, DollarSign, MousePointerClick, Database, RefreshCw } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -56,7 +56,14 @@ export const GA4Dashboard = ({
   const [selectedProperty, setSelectedProperty] = useState(lockedPropertyId || '');
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [syncMeta, setSyncMeta] = useState<{
+    source?: string;
+    syncedAt?: string;
+    staleFallback?: boolean;
+    syncWarning?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (lockedPropertyId) {
@@ -68,6 +75,7 @@ export const GA4Dashboard = ({
     if (isSandboxMode) {
       if (lockedPropertyId || selectedProperty) {
         setData(buildSandboxReport(projectId || lockedPropertyId || selectedProperty));
+        setSyncMeta({ source: 'database', syncedAt: new Date().toISOString() });
       } else {
         setData(null);
       }
@@ -88,9 +96,10 @@ export const GA4Dashboard = ({
       return;
     }
     if (selectedProperty && isLoaded && isSignedIn) {
-      fetchReport(selectedProperty);
+      fetchReport(selectedProperty, false);
     } else {
       setData(null);
+      setSyncMeta(null);
     }
   }, [selectedProperty, isLoaded, isSignedIn, isSandboxMode, projectId]);
 
@@ -100,7 +109,10 @@ export const GA4Dashboard = ({
       const token = await getToken();
       if (!token) return;
 
-      const res = await fetch('/api/ga4/properties', {
+      const url = projectId
+        ? `/api/ga4/properties?projectId=${encodeURIComponent(projectId)}`
+        : '/api/ga4/properties';
+      const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const d = await res.json();
@@ -118,9 +130,10 @@ export const GA4Dashboard = ({
     }
   };
 
-  const fetchReport = async (propertyId: string) => {
+  const fetchReport = async (propertyId: string, forceRefresh = false) => {
     if (!isLoaded || !isSignedIn || !propertyId) return;
-    setLoading(true);
+    if (forceRefresh) setRefreshing(true);
+    else setLoading(true);
     setErrorMsg('');
     try {
       const token = await getToken();
@@ -128,23 +141,34 @@ export const GA4Dashboard = ({
         setErrorMsg('Session expired. Please refresh the page.');
         return;
       }
-      const res = await fetch(`/api/ga4/report?propertyId=${encodeURIComponent(propertyId)}`, {
+      const query = new URLSearchParams({ propertyId });
+      if (projectId) query.set('projectId', projectId);
+      if (forceRefresh) query.set('refresh', 'true');
+
+      const res = await fetch(`/api/ga4/report?${query.toString()}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok) {
         setData(d);
+        setSyncMeta({
+          source: d.source,
+          syncedAt: d.syncedAt,
+          staleFallback: d.staleFallback,
+          syncWarning: d.syncWarning
+        });
         setErrorMsg('');
       } else {
         setErrorMsg(d.error || `Failed to fetch report from GA4 (${res.status})`);
-        setData(null);
+        if (!forceRefresh) setData(null);
       }
     } catch (e: any) {
       console.error(e);
       setErrorMsg(e.message || 'Failed to fetch report from GA4');
-      setData(null);
+      if (!forceRefresh) setData(null);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -162,18 +186,81 @@ export const GA4Dashboard = ({
     </div>
   );
 
+  const formattedSyncTime = syncMeta?.syncedAt
+    ? new Date(
+        String(syncMeta.syncedAt).includes('T') || String(syncMeta.syncedAt).includes('Z')
+          ? syncMeta.syncedAt
+          : String(syncMeta.syncedAt).replace(' ', 'T') + 'Z'
+      ).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : '';
+
   return (
     <div style={{ marginTop: '2.25rem' }}>
-      <div className="dashboard-section-header">
-        <h3 className="dashboard-section-title">
-          <Activity className="text-blue-400" size={24} />
-          GA4 Performance (Last 30 Days){projectName ? ` — ${projectName}` : ''}
-        </h3>
-        <p className="dashboard-section-subtitle">
-          {lockedPropertyId
-            ? `Scoped strictly to project property: ${lockedPropertyName || lockedPropertyId}`
-            : 'Live analytics data directly from your connected Google Analytics 4 properties.'}
-        </p>
+      <div
+        className="dashboard-section-header"
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.75rem' }}
+      >
+        <div>
+          <h3 className="dashboard-section-title">
+            <Activity className="text-blue-400" size={24} />
+            GA4 Performance (Last 30 Days){projectName ? ` — ${projectName}` : ''}
+          </h3>
+          <p className="dashboard-section-subtitle">
+            {lockedPropertyId
+              ? `Scoped strictly to project property: ${lockedPropertyName || lockedPropertyId}`
+              : 'Live analytics data directly from your connected Google Analytics 4 properties.'}
+          </p>
+        </div>
+
+        {selectedProperty && (syncMeta || !isSandboxMode) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            {syncMeta?.source && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.38rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 600,
+                  padding: '0.32rem 0.7rem',
+                  borderRadius: '9999px',
+                  background: isLight ? '#E6F6F8' : 'rgba(0, 240, 255, 0.1)',
+                  border: isLight ? '1px solid #8FD3DC' : '1px solid rgba(0, 240, 255, 0.25)',
+                  color: isLight ? '#005B66' : '#67E8F9'
+                }}
+              >
+                <Database size={12} />
+                {syncMeta.source === 'database'
+                  ? `Database Snapshot${formattedSyncTime ? ` · ${formattedSyncTime}` : ''}`
+                  : `Synced Live${formattedSyncTime ? ` · ${formattedSyncTime}` : ''}`}
+              </span>
+            )}
+            {!isSandboxMode && (
+              <button
+                type="button"
+                onClick={() => fetchReport(selectedProperty, true)}
+                disabled={refreshing || loading}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.76rem',
+                  fontWeight: 600,
+                  padding: '0.34rem 0.75rem',
+                  borderRadius: '8px',
+                  cursor: refreshing || loading ? 'not-allowed' : 'pointer',
+                  background: isLight ? '#FFFFFF' : 'rgba(255, 255, 255, 0.06)',
+                  border: isLight ? '1px solid #CBD5E1' : '1px solid rgba(255, 255, 255, 0.14)',
+                  color: isLight ? '#0F172A' : '#E2E8F0',
+                  opacity: refreshing || loading ? 0.6 : 1
+                }}
+              >
+                <RefreshCw size={12} style={{ animation: refreshing ? 'spin 1s linear infinite' : undefined }} />
+                {refreshing ? 'Syncing...' : 'Sync Live'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div style={{ marginTop: '1.25rem' }}>
@@ -202,6 +289,22 @@ export const GA4Dashboard = ({
         {lockedPropertyId === '' && (
           <div style={{ padding: '1.5rem', borderRadius: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', color: '#9CA3AF', fontSize: '0.9rem' }}>
             No GA4 property is linked to this project yet. Configure one in Project Settings to see 30-day performance metrics.
+          </div>
+        )}
+
+        {syncMeta?.staleFallback && syncMeta?.syncWarning && (
+          <div
+            style={{
+              color: isLight ? '#B45309' : '#FBBF24',
+              background: isLight ? '#FFFBEB' : 'rgba(245, 158, 11, 0.1)',
+              border: isLight ? '1px solid #FDE68A' : '1px solid rgba(245, 158, 11, 0.25)',
+              padding: '0.75rem 1rem',
+              borderRadius: '8px',
+              marginBottom: '1.25rem',
+              fontSize: '0.82rem'
+            }}
+          >
+            Showing saved Cloudflare D1 database snapshot. Live sync note: {syncMeta.syncWarning}
           </div>
         )}
 

@@ -70,6 +70,7 @@ export interface Project {
   ga4_property_id?: string | null;
   ga4_property_name?: string | null;
   measurement_id?: string | null;
+  google_owner_user_id?: string | null;
   status?: string;
   deleted_at?: string | null;
   created_at?: string;
@@ -82,6 +83,9 @@ export interface Project {
   latestGtmScore?: number | null;
   latestGa4Score?: number | null;
   sharedWithCount?: number;
+  ownerGoogleConnected?: boolean;
+  ownerTier?: 'free' | 'pro' | 'custom';
+  lastAnalyticsSyncAt?: string | null;
   accessRole?: AccessRole;
   accessSource?: 'owner' | 'organization' | 'shared';
 }

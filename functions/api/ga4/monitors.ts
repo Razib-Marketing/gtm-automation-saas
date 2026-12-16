@@ -10,6 +10,7 @@ import {
   sanitizeTimezone
 } from './_shared';
 import { isValidGa4PropertyId, isUnlimitedAdminEmail } from '../_security';
+import { getUserEffectiveTier, higherTier } from '../gtm/_utils';
 
 export async function onRequest(context: any) {
   const { env, request } = context;
@@ -66,14 +67,44 @@ export async function onRequest(context: any) {
         rawMonitors = res.results || [];
       }
 
-      const { results: rawAlerts } = await env.DB.prepare(
-        'SELECT * FROM ga4_alerts WHERE user_id = ? ORDER BY created_at DESC LIMIT 100'
-      ).bind(scopeOwnerId).all();
+      let rawAlerts: any[] = [];
+      if (filterProjectId) {
+        const monitorIdsList = rawMonitors.map((m: any) => m.id).filter(Boolean);
+        if (monitorIdsList.length > 0) {
+          const ph = monitorIdsList.map(() => '?').join(', ');
+          const resAlerts = await env.DB.prepare(
+            `SELECT * FROM ga4_alerts
+             WHERE project_id = ?
+                OR monitor_id IN (${ph})
+                OR (project_id IS NULL AND user_id = ?)
+             ORDER BY created_at DESC LIMIT 100`
+          )
+            .bind(filterProjectId, ...monitorIdsList, scopeOwnerId)
+            .all();
+          rawAlerts = resAlerts.results || [];
+        } else {
+          const resAlerts = await env.DB.prepare(
+            `SELECT * FROM ga4_alerts
+             WHERE project_id = ? OR (project_id IS NULL AND user_id = ?)
+             ORDER BY created_at DESC LIMIT 100`
+          )
+            .bind(filterProjectId, scopeOwnerId)
+            .all();
+          rawAlerts = resAlerts.results || [];
+        }
+      } else {
+        const resAlerts = await env.DB.prepare(
+          'SELECT * FROM ga4_alerts WHERE user_id = ? ORDER BY created_at DESC LIMIT 100'
+        )
+          .bind(userId)
+          .all();
+        rawAlerts = resAlerts.results || [];
+      }
 
       const allowedMonitorIds = new Set(rawMonitors.map((m: any) => m.id));
       const filteredRawAlerts = filterProjectId
-        ? (rawAlerts || []).filter((a: any) => a.project_id === filterProjectId || allowedMonitorIds.has(a.monitor_id))
-        : (rawAlerts || []);
+        ? rawAlerts.filter((a: any) => a.project_id === filterProjectId || allowedMonitorIds.has(a.monitor_id))
+        : rawAlerts;
 
       const alerts = filteredRawAlerts.map((a: any) => ({
         ...a,
@@ -140,6 +171,7 @@ export async function onRequest(context: any) {
       const projectId = typeof body.projectId === 'string' && body.projectId.trim() ? body.projectId.trim() : null;
 
       let sharedOwnerId: string | null = null;
+      let sharedOrgId: string | null = null;
       if (projectId) {
         const projAccess = await resolveProjectAccess(env.DB, auth, projectId);
         if (!projAccess) {
@@ -149,6 +181,7 @@ export async function onRequest(context: any) {
           return new Response(JSON.stringify({ error: 'Viewers cannot create or edit GA4 monitors.' }), { status: 403 });
         }
         sharedOwnerId = projAccess.project.user_id;
+        sharedOrgId = projAccess.project.organization_id || null;
       }
 
       let userRow: any = null;
@@ -159,8 +192,35 @@ export async function onRequest(context: any) {
       } catch (_) {}
 
       const isAdmin = isUnlimitedAdminEmail(auth.email) || isUnlimitedAdminEmail(userRow?.email);
-      const tier = isAdmin ? 'custom' : (userRow?.subscription_tier || 'free');
-      const isFreePersonal = tier === 'free' && (!sharedOwnerId || sharedOwnerId === userId);
+      let tier: 'free' | 'pro' | 'custom' = isAdmin
+        ? 'custom'
+        : ((userRow?.subscription_tier || 'free') as 'free' | 'pro' | 'custom');
+
+      if (projectId && sharedOwnerId) {
+        const ownerTier = await getUserEffectiveTier(
+          env.DB,
+          sharedOwnerId,
+          sharedOwnerId === userId ? auth.email : null
+        );
+        let orgOwnerTier: 'free' | 'pro' | 'custom' = 'free';
+        if (sharedOrgId) {
+          try {
+            const orgRow: any = await env.DB.prepare('SELECT owner_user_id FROM organizations WHERE id = ? LIMIT 1')
+              .bind(sharedOrgId)
+              .first();
+            if (orgRow?.owner_user_id) {
+              orgOwnerTier = await getUserEffectiveTier(
+                env.DB,
+                orgRow.owner_user_id,
+                orgRow.owner_user_id === userId ? auth.email : null
+              );
+            }
+          } catch (_) {}
+        }
+        tier = higherTier(ownerTier, orgOwnerTier);
+      }
+
+      const isFreePersonal = tier === 'free';
 
       // Free users receive 1 active GA4 Observer monitor (daily, single recipient);
       // block creating a 2nd active monitor while allowing edits to their existing one.

@@ -1,4 +1,4 @@
-import { getGoogleAccessToken, extractClerkUserId } from '../gtm/_utils';
+import { resolveGoogleTokenContext, extractClerkUserId, getErrorStatus } from '../gtm/_utils';
 import { ensureProjectsSchema, verifyClerkAuth, resolveProjectAccess } from './_shared';
 import { isValidGa4PropertyId } from '../_security';
 import {
@@ -177,17 +177,16 @@ export async function onRequest(context: any) {
     : `properties/${cleanPropId}`;
 
   try {
-    const clerkUserId = await extractClerkUserId(request, env);
-    let fallbackOwnerId: string | null = null;
+    const tokenCtx = await resolveGoogleTokenContext(env, request, {
+      projectId: filterProjectId || null,
+      requireEdit: Boolean(filterProjectId)
+    });
+    const clerkUserId = tokenCtx.auth.userId;
+    const ownerUserId = tokenCtx.project?.user_id || clerkUserId;
+    const accessToken = tokenCtx.accessToken;
     if (filterProjectId && env.DB) {
       await ensureGa4AuditLogsSchema(env.DB);
-      const authCtx = await verifyClerkAuth(request, env);
-      const access = authCtx ? await resolveProjectAccess(env.DB, authCtx, filterProjectId) : null;
-      if (access) {
-        fallbackOwnerId = access.project.user_id;
-      }
     }
-    const accessToken = await getGoogleAccessToken(env, request, fallbackOwnerId);
     const headers = { 'Authorization': `Bearer ${accessToken}` };
     const apiAccessNotes: string[] = [];
 
@@ -523,7 +522,7 @@ export async function onRequest(context: any) {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
           savedAuditId,
-          clerkUserId,
+          ownerUserId,
           filterProjectId || null,
           report.propertyMeta.propertyId,
           report.propertyMeta.displayName,
@@ -541,10 +540,13 @@ export async function onRequest(context: any) {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (e: any) {
-    const msg = e.message || 'Failed to audit GA4 property';
-    const status = msg.includes('Authorization') || msg.includes('token') || msg.includes('not connected')
-      ? 401
-      : 500;
+    const msg = e?.message || 'Failed to audit GA4 property';
+    const status = getErrorStatus(
+      e,
+      msg.includes('Authorization') || msg.includes('token') || msg.includes('not connected')
+        ? 401
+        : 500
+    );
     return new Response(JSON.stringify({ error: msg }), {
       status,
       headers: { 'Content-Type': 'application/json' }

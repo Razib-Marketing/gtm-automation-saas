@@ -17,6 +17,7 @@ import {
 } from './ga4/_shared';
 
 import { isUnlimitedAdminEmail } from './_security';
+import { findValidRefreshToken, higherTier, normalizeEffectiveTier, EffectiveTier } from './gtm/_utils';
 
 function json(data: any, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -145,9 +146,15 @@ async function permanentlyDeleteProjectCascade(db: any, project: any) {
     } catch (_) {}
   }
 
-  // Remove direct universal sharing grants
+  // Remove direct universal sharing grants & D1 snapshot caches
   try {
     await db.prepare('DELETE FROM project_access WHERE project_id = ?').bind(projectId).run();
+  } catch (_) {}
+  try {
+    await db.prepare('DELETE FROM project_analytics_snapshots WHERE project_id = ?').bind(projectId).run();
+  } catch (_) {}
+  try {
+    await db.prepare('DELETE FROM project_gtm_snapshots WHERE project_id = ?').bind(projectId).run();
   } catch (_) {}
 
   // Finally remove the project record
@@ -161,8 +168,29 @@ async function enrichProjectsBatch(
 ) {
   if (entries.length === 0) return [];
 
+  const projectIds = Array.from(new Set(entries.map((e) => e.row.id).filter(Boolean)));
   const ownerIds = Array.from(new Set(entries.map((e) => e.row.user_id).filter(Boolean)));
-  if (ownerIds.length === 0) {
+  const googleOwnerIds = Array.from(new Set(entries.map((e) => e.row.google_owner_user_id).filter(Boolean)));
+  const orgIds = Array.from(new Set(entries.map((e) => e.row.organization_id).filter(Boolean)));
+
+  const orgOwnerMap: Record<string, string> = {};
+  if (orgIds.length > 0) {
+    const orgPh = orgIds.map(() => '?').join(', ');
+    const orgsRes: any = await db
+      .prepare(`SELECT id, owner_user_id FROM organizations WHERE id IN (${orgPh})`)
+      .bind(...orgIds)
+      .all()
+      .catch(() => ({ results: [] }));
+    for (const o of orgsRes?.results || []) {
+      if (o?.id && o?.owner_user_id) orgOwnerMap[o.id] = o.owner_user_id;
+    }
+  }
+
+  const allOwnerIds = Array.from(
+    new Set([...ownerIds, ...googleOwnerIds, ...Object.values(orgOwnerMap)].filter(Boolean))
+  );
+
+  if (ownerIds.length === 0 && projectIds.length === 0) {
     return entries.map((e) => ({
       ...e.row,
       monitorCount: 0,
@@ -173,74 +201,122 @@ async function enrichProjectsBatch(
       latestGtmScore: null,
       latestGa4Score: null,
       sharedWithCount: sharedCountMap[e.row.id] || 0,
+      ownerGoogleConnected: false,
+      ownerTier: 'free' as EffectiveTier,
+      lastAnalyticsSyncAt: null,
       accessRole: e.accessRole,
       accessSource: e.accessSource
     }));
   }
 
-  const placeholders = ownerIds.map(() => '?').join(', ');
-  const [monitorsRes, alertsRes, gtmAuditsRes, ga4AuditsRes]: any[] = await Promise.all([
+  const projPh = projectIds.map(() => '?').join(', ');
+  const ownerPh = ownerIds.length > 0 ? ownerIds.map(() => '?').join(', ') : null;
+  const allOwnerPh = allOwnerIds.length > 0 ? allOwnerIds.map(() => '?').join(', ') : null;
+
+  const [monitorsRes, alertsRes, gtmAuditsRes, ga4AuditsRes, connsRes, usersRes, snapsRes]: any[] = await Promise.all([
     db
       .prepare(
-        `SELECT user_id, project_id, property_id, status
-         FROM ga4_monitors WHERE user_id IN (${placeholders})`
+        ownerPh
+          ? `SELECT user_id, project_id, property_id, status FROM ga4_monitors WHERE project_id IN (${projPh}) OR user_id IN (${ownerPh})`
+          : `SELECT user_id, project_id, property_id, status FROM ga4_monitors WHERE project_id IN (${projPh})`
       )
-      .bind(...ownerIds)
+      .bind(...(ownerPh ? [...projectIds, ...ownerIds] : projectIds))
       .all()
       .catch(() => ({ results: [] })),
     db
       .prepare(
-        `SELECT a.user_id, a.project_id, m.project_id AS monitor_project_id
-         FROM ga4_alerts a
-         LEFT JOIN ga4_monitors m ON a.monitor_id = m.id
-         WHERE a.user_id IN (${placeholders})`
+        ownerPh
+          ? `SELECT a.user_id, a.project_id, m.project_id AS monitor_project_id
+             FROM ga4_alerts a
+             LEFT JOIN ga4_monitors m ON a.monitor_id = m.id
+             WHERE a.project_id IN (${projPh}) OR m.project_id IN (${projPh}) OR a.user_id IN (${ownerPh})`
+          : `SELECT a.user_id, a.project_id, m.project_id AS monitor_project_id
+             FROM ga4_alerts a
+             LEFT JOIN ga4_monitors m ON a.monitor_id = m.id
+             WHERE a.project_id IN (${projPh}) OR m.project_id IN (${projPh})`
       )
-      .bind(...ownerIds)
+      .bind(...(ownerPh ? [...projectIds, ...projectIds, ...ownerIds] : [...projectIds, ...projectIds]))
       .all()
       .catch(() => ({ results: [] })),
     db
       .prepare(
-        `SELECT user_id, project_id, gtm_id, health_score, created_at
-         FROM audit_logs WHERE user_id IN (${placeholders})
-         ORDER BY created_at DESC`
+        ownerPh
+          ? `SELECT user_id, project_id, gtm_id, health_score, created_at FROM audit_logs WHERE project_id IN (${projPh}) OR user_id IN (${ownerPh}) ORDER BY created_at DESC`
+          : `SELECT user_id, project_id, gtm_id, health_score, created_at FROM audit_logs WHERE project_id IN (${projPh}) ORDER BY created_at DESC`
       )
-      .bind(...ownerIds)
+      .bind(...(ownerPh ? [...projectIds, ...ownerIds] : projectIds))
       .all()
       .catch(() => ({ results: [] })),
     db
       .prepare(
-        `SELECT user_id, project_id, property_id, health_score, created_at
-         FROM ga4_audit_logs WHERE user_id IN (${placeholders})
-         ORDER BY created_at DESC`
+        ownerPh
+          ? `SELECT user_id, project_id, property_id, health_score, created_at FROM ga4_audit_logs WHERE project_id IN (${projPh}) OR user_id IN (${ownerPh}) ORDER BY created_at DESC`
+          : `SELECT user_id, project_id, property_id, health_score, created_at FROM ga4_audit_logs WHERE project_id IN (${projPh}) ORDER BY created_at DESC`
       )
-      .bind(...ownerIds)
+      .bind(...(ownerPh ? [...projectIds, ...ownerIds] : projectIds))
       .all()
-      .catch(() => ({ results: [] }))
+      .catch(() => ({ results: [] })),
+    allOwnerPh
+      ? db
+          .prepare(
+            `SELECT DISTINCT user_id FROM gtm_connections
+             WHERE user_id IN (${allOwnerPh})
+               AND encrypted_refresh_token IS NOT NULL
+               AND encrypted_refresh_token != ''
+               AND encrypted_refresh_token != 'no_refresh_token_provided'`
+          )
+          .bind(...allOwnerIds)
+          .all()
+          .catch(() => ({ results: [] }))
+      : Promise.resolve({ results: [] }),
+    allOwnerPh
+      ? db
+          .prepare(`SELECT id, email, subscription_tier FROM users WHERE id IN (${allOwnerPh})`)
+          .bind(...allOwnerIds)
+          .all()
+          .catch(() => ({ results: [] }))
+      : Promise.resolve({ results: [] }),
+    projectIds.length > 0
+      ? db
+          .prepare(`SELECT project_id, synced_at FROM project_analytics_snapshots WHERE project_id IN (${projPh})`)
+          .bind(...projectIds)
+          .all()
+          .catch(() => ({ results: [] }))
+      : Promise.resolve({ results: [] })
   ]);
 
   const monitors = monitorsRes?.results || [];
   const alerts = alertsRes?.results || [];
   const gtmAudits = gtmAuditsRes?.results || [];
   const ga4Audits = ga4AuditsRes?.results || [];
+  const connectedUserIds = new Set((connsRes?.results || []).map((r: any) => r.user_id).filter(Boolean));
+  const userTierMap: Record<string, EffectiveTier> = {};
+  for (const u of usersRes?.results || []) {
+    if (!u?.id) continue;
+    userTierMap[u.id] = isUnlimitedAdminEmail(u.email) ? 'custom' : normalizeEffectiveTier(u.subscription_tier);
+  }
+  const snapshotSyncMap: Record<string, string> = {};
+  for (const s of snapsRes?.results || []) {
+    if (s?.project_id && s?.synced_at) snapshotSyncMap[s.project_id] = s.synced_at;
+  }
 
   return entries.map(({ row: project, accessRole, accessSource }) => {
     const ownerId = project.user_id;
     const isTrashed = project.status === 'trashed';
     const propId = project.ga4_property_id || '';
     const gtmPublicId = project.gtm_container_public_id || '';
+    const orgOwnerId = project.organization_id ? orgOwnerMap[project.organization_id] : null;
 
     let monitorCount = 0;
     for (const m of monitors) {
-      if (m.user_id !== ownerId) continue;
       if (!isTrashed && m.status && m.status !== 'active') continue;
-      if (m.project_id === project.id || (!m.project_id && propId && m.property_id === propId)) {
+      if (m.project_id === project.id || (!m.project_id && m.user_id === ownerId && propId && m.property_id === propId)) {
         monitorCount++;
       }
     }
 
     let alertCount = 0;
     for (const a of alerts) {
-      if (a.user_id !== ownerId) continue;
       if (a.project_id === project.id || a.monitor_project_id === project.id) {
         alertCount++;
       }
@@ -249,8 +325,7 @@ async function enrichProjectsBatch(
     let gtmAuditCount = 0;
     let latestGtmScore: number | null = null;
     for (const g of gtmAudits) {
-      if (g.user_id !== ownerId) continue;
-      if (g.project_id === project.id || (!g.project_id && gtmPublicId && g.gtm_id === gtmPublicId)) {
+      if (g.project_id === project.id || (!g.project_id && g.user_id === ownerId && gtmPublicId && g.gtm_id === gtmPublicId)) {
         gtmAuditCount++;
         if (latestGtmScore === null && typeof g.health_score === 'number') {
           latestGtmScore = g.health_score;
@@ -261,14 +336,22 @@ async function enrichProjectsBatch(
     let ga4AuditCount = 0;
     let latestGa4Score: number | null = null;
     for (const ga of ga4Audits) {
-      if (ga.user_id !== ownerId) continue;
-      if (ga.project_id === project.id || (!ga.project_id && propId && ga.property_id === propId)) {
+      if (ga.project_id === project.id || (!ga.project_id && ga.user_id === ownerId && propId && ga.property_id === propId)) {
         ga4AuditCount++;
         if (latestGa4Score === null && typeof ga.health_score === 'number') {
           latestGa4Score = ga.health_score;
         }
       }
     }
+
+    const ownerGoogleConnected = Boolean(
+      (project.google_owner_user_id && connectedUserIds.has(project.google_owner_user_id)) ||
+        (ownerId && connectedUserIds.has(ownerId)) ||
+        (orgOwnerId && connectedUserIds.has(orgOwnerId))
+    );
+    const pTier: EffectiveTier = userTierMap[ownerId] || 'free';
+    const oTier: EffectiveTier = orgOwnerId ? (userTierMap[orgOwnerId] || 'free') : 'free';
+    const ownerTier = higherTier(pTier, oTier);
 
     return {
       ...project,
@@ -280,6 +363,9 @@ async function enrichProjectsBatch(
       latestGtmScore,
       latestGa4Score,
       sharedWithCount: sharedCountMap[project.id] || 0,
+      ownerGoogleConnected,
+      ownerTier,
+      lastAnalyticsSyncAt: snapshotSyncMap[project.id] || null,
       accessRole: accessRole || 'owner',
       accessSource: accessSource || 'owner'
     };
@@ -497,6 +583,7 @@ export async function onRequest(context: any) {
       }
 
       let orgName: string | null = null;
+      let orgOwnerId: string | null = null;
       let enforceFreeCap = true;
       if (organizationId) {
         const orgAccess = await resolveOrganizationAccess(env.DB, auth, organizationId);
@@ -504,7 +591,8 @@ export async function onRequest(context: any) {
           return json({ error: 'You do not have permission to create projects in this organization.' }, 403);
         }
         orgName = orgAccess.organization.name;
-        enforceFreeCap = orgAccess.organization.owner_user_id === userId;
+        orgOwnerId = orgAccess.organization.owner_user_id;
+        enforceFreeCap = orgOwnerId === userId;
       }
 
       if (enforceFreeCap) {
@@ -538,13 +626,22 @@ export async function onRequest(context: any) {
       const websiteType =
         typeof body.websiteType === 'string' && body.websiteType.trim() ? body.websiteType.trim() : 'general';
 
+      let googleOwnerUserId: string = userId;
+      if (organizationId && orgOwnerId && orgOwnerId !== userId) {
+        const callerToken = await findValidRefreshToken(env.DB, [userId]);
+        const orgOwnerToken = await findValidRefreshToken(env.DB, [orgOwnerId]);
+        if ((body.useOrgConnection === true || !callerToken) && orgOwnerToken) {
+          googleOwnerUserId = orgOwnerId;
+        }
+      }
+
       await env.DB.prepare(
         `INSERT INTO projects (
           id, user_id, organization_id, name, website_url, website_type,
           gtm_account_id, gtm_account_name, gtm_container_id, gtm_container_name, gtm_container_public_id,
           gtm_workspace_id, gtm_workspace_name,
-          ga4_property_id, ga4_property_name, measurement_id, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`
+          ga4_property_id, ga4_property_name, measurement_id, google_owner_user_id, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`
       )
         .bind(
           projectId,
@@ -562,7 +659,8 @@ export async function onRequest(context: any) {
           body.gtmWorkspaceName || null,
           body.ga4PropertyId || null,
           body.ga4PropertyName || null,
-          body.measurementId || null
+          body.measurementId || null,
+          googleOwnerUserId
         )
         .run();
 

@@ -16,6 +16,7 @@ import { renderPdfFromHtml, responseToBase64, sanitizeFilename } from '../_pdf';
 import { buildGa4AlertReportPdfHtml } from '../_pdfTemplates';
 import { isValidGa4PropertyId, timingSafeEqualStr } from '../_security';
 import { sendBrevoEmail } from '../_email';
+import { findValidRefreshToken } from '../gtm/_utils';
 
 const MAX_BROWSER_CONCURRENCY = 3;
 
@@ -95,10 +96,13 @@ export async function onRequestGet(context: any) {
 
     const { results: monitors } = await env.DB.prepare(
       `SELECT m.*, u.schedule_time AS user_schedule_time, u.schedule_timezone AS user_schedule_timezone,
-              p.user_id AS project_owner_id
+              p.user_id AS project_owner_id,
+              p.google_owner_user_id AS project_google_owner_id,
+              o.owner_user_id AS org_owner_user_id
        FROM ga4_monitors m
        LEFT JOIN users u ON m.user_id = u.id
        LEFT JOIN projects p ON m.project_id = p.id
+       LEFT JOIN organizations o ON p.organization_id = o.id
        WHERE (m.status IS NULL OR m.status = 'active')
          AND (m.project_id IS NULL OR (p.id IS NOT NULL AND (p.status IS NULL OR p.status = 'active')))
          AND NOT (
@@ -125,22 +129,15 @@ export async function onRequestGet(context: any) {
           return;
         }
 
-        // 1. Get User's Refresh Token (fallback to project owner if shared collaborator created monitor)
-        let userConn = await env.DB.prepare(
-          'SELECT encrypted_refresh_token FROM gtm_connections WHERE user_id = ? ORDER BY created_at DESC LIMIT 1'
-        ).bind(monitor.user_id).first();
+        // 1. Resolve Google Refresh Token (OWNER-FIRST so shared collaborator monitors use project owner's Google token)
+        const foundToken = await findValidRefreshToken(env.DB, [
+          monitor.project_google_owner_id,
+          monitor.project_owner_id,
+          monitor.org_owner_user_id,
+          monitor.user_id
+        ]);
 
-        if (
-          (!userConn || !userConn.encrypted_refresh_token || userConn.encrypted_refresh_token === 'no_refresh_token_provided') &&
-          monitor.project_owner_id &&
-          monitor.project_owner_id !== monitor.user_id
-        ) {
-          userConn = await env.DB.prepare(
-            'SELECT encrypted_refresh_token FROM gtm_connections WHERE user_id = ? ORDER BY created_at DESC LIMIT 1'
-          ).bind(monitor.project_owner_id).first();
-        }
-
-        if (!userConn || !userConn.encrypted_refresh_token || userConn.encrypted_refresh_token === 'no_refresh_token_provided') {
+        if (!foundToken) {
           logs.push(`Skipped ${monitor.id} (${monitor.property_name}): missing Google refresh token`);
           return;
         }
@@ -152,7 +149,7 @@ export async function onRequestGet(context: any) {
           body: new URLSearchParams({
             client_id: env.GOOGLE_CLIENT_ID,
             client_secret: env.GOOGLE_CLIENT_SECRET,
-            refresh_token: userConn.encrypted_refresh_token,
+            refresh_token: foundToken.refreshToken,
             grant_type: 'refresh_token'
           })
         });
@@ -472,7 +469,7 @@ export async function onRequestGet(context: any) {
               ).bind(
                 alertId,
                 item.monitor.id,
-                item.monitor.user_id,
+                item.monitor.project_owner_id || item.monitor.user_id,
                 item.monitor.project_id || null,
                 item.monitor.property_name,
                 metricDisplay,
@@ -483,7 +480,15 @@ export async function onRequestGet(context: any) {
             } catch (_) {
               await env.DB.prepare(
                 'INSERT INTO ga4_alerts (id, monitor_id, user_id, property_name, metric, condition_type, percent_change) VALUES (?, ?, ?, ?, ?, ?, ?)'
-              ).bind(alertId, item.monitor.id, item.monitor.user_id, item.monitor.property_name, metricDisplay, cond.conditionType, cond.percentChange).run();
+              ).bind(
+                alertId,
+                item.monitor.id,
+                item.monitor.project_owner_id || item.monitor.user_id,
+                item.monitor.property_name,
+                metricDisplay,
+                cond.conditionType,
+                cond.percentChange
+              ).run();
             }
           }
         }

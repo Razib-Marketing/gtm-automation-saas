@@ -236,9 +236,22 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
       setErrorMsg('');
       return;
     }
+    if (project?.ga4_property_id) {
+      setProperties([
+        {
+          name: project.ga4_property_id,
+          displayName: project.ga4_property_name || project.ga4_property_id
+        }
+      ]);
+      setErrorMsg('');
+      return;
+    }
     try {
       const token = await getToken();
-      const res = await fetch('/api/ga4/properties', {
+      const propUrl = project?.id
+        ? `/api/ga4/properties?projectId=${encodeURIComponent(project.id)}`
+        : '/api/ga4/properties';
+      const res = await fetch(propUrl, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -384,7 +397,9 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
     }
   }, [user, isSandboxMode]);
 
-  const isFreePersonal = userTier === 'free' && (!project || (project.accessSource || 'owner') === 'owner');
+  const effectiveTier: 'free' | 'pro' | 'custom' = project?.ownerTier || userTier;
+  const isViewer = project?.accessRole === 'viewer';
+  const isFreePersonal = effectiveTier === 'free';
 
   const addEmail = (raw: string) => {
     const cleaned = raw.trim();
@@ -960,7 +975,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
           </div>
         </motion.div>
 
-        {userTier === 'free' && (
+        {effectiveTier === 'free' && (
           <div className="free-tier-banner">
             <div className="free-tier-banner-main">
               <div className="free-tier-banner-icon">
@@ -1005,8 +1020,14 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                   type="button"
                   className="btn-audit"
                   onClick={handleRunGa4Audit}
-                  disabled={!selectedProperty}
-                  title={!selectedProperty ? 'Select a GA4 property first to run a full audit' : 'Run full 22-point GA4 Property Audit'}
+                  disabled={isViewer || !selectedProperty}
+                  title={
+                    isViewer
+                      ? 'Viewers have read-only access'
+                      : !selectedProperty
+                        ? 'Select a GA4 property first to run a full audit'
+                        : 'Run full 22-point GA4 Property Audit'
+                  }
                 >
                   <Activity className="w-4 h-4 mr-2 inline" /> Run GA4 Audit
                 </button>
@@ -1047,7 +1068,17 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
             {errorMsg && <div style={{ color: '#EF4444', marginTop: '0.65rem', fontSize: '0.875rem' }}>{errorMsg}</div>}
           </div>
 
-          {/* Create Monitor Form */}
+          {/* Create Monitor Form (Hidden for Viewers) */}
+          {isViewer ? (
+            <div className="selection-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', color: '#FBBF24', fontSize: '0.88rem' }}>
+                <ShieldAlert size={17} style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>Viewer Access (Read-Only):</strong> You can inspect active monitors, alert logs, and historical 22-point GA4 audit PDFs for this project. Creating, editing, deleting, or testing monitors requires Editor or Admin access.
+                </span>
+              </div>
+            </div>
+          ) : (
           <div className="selection-card">
             <div className="selection-header">
               <h3 className="section-title" style={{ margin: 0 }}>Create New Monitor</h3>
@@ -1917,6 +1948,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
             </form>
 
           </div>
+          )}
 
           {/* Active Monitors */}
           <div className="selection-card">
@@ -2107,6 +2139,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                               </div>
                             );
                           })()}
+                          {!isViewer && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             <button 
                               onClick={() => handleTest(m.id)}
@@ -2141,6 +2174,7 @@ export const Observer: React.FC<{ project?: Project }> = ({ project }) => {
                               <Trash2 size={16} />
                             </button>
                           </div>
+                          )}
                         </div>
                       </motion.div>
                     );

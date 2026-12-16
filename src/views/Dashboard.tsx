@@ -266,7 +266,10 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
   const { getToken, signOut } = useAuth();
   const { isSandboxMode, userTier: ctxTier } = useWorkspace();
   const [hasGoogleAuth, setHasGoogleAuth] = useState(false);
+  const [usingSharedConnection, setUsingSharedConnection] = useState(false);
+  const [statusOwnerTier, setStatusOwnerTier] = useState<'free' | 'pro' | 'custom' | null>(null);
   const location = useLocation();
+  const isViewer = project?.accessRole === 'viewer';
 
   const projectContainerPath =
     project?.gtm_account_id && project?.gtm_container_id
@@ -416,17 +419,20 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     if (hasGoogleAuth && selectedAccount) {
       getToken().then(token => {
         if (!token) return;
-        return fetch(`/api/gtm/containers?accountId=${selectedAccount}`, { headers: { Authorization: `Bearer ${token}` } })
+        const projQuery = project?.id ? `&projectId=${encodeURIComponent(project.id)}` : '';
+        return fetch(`/api/gtm/containers?accountId=${encodeURIComponent(selectedAccount)}${projQuery}`, { headers: { Authorization: `Bearer ${token}` } })
           .then(async res => {
             const data = await res.json();
             if (!res.ok) {
-              alert(`Error fetching containers: ${data.error?.message || data.error || 'Unknown error'}`);
+              if (!project) {
+                alert(`Error fetching containers: ${data.error?.message || data.error || 'Unknown error'}`);
+              }
               setContainers([]);
               return;
             }
             const fetchedContainers = data.container || [];
             setContainers(fetchedContainers);
-            if (selectedContainer) {
+            if (selectedContainer && !project) {
               const isValid = fetchedContainers.some((c: any) => c.path === selectedContainer);
               if (!isValid) {
                 setSelectedContainer('');
@@ -440,7 +446,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     } else {
       setContainers([]);
     }
-  }, [hasGoogleAuth, selectedAccount, isSandboxMode]);
+  }, [hasGoogleAuth, selectedAccount, isSandboxMode, project?.id]);
 
   useEffect(() => {
     if (isSandboxMode) {
@@ -455,18 +461,21 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     if (hasGoogleAuth && selectedContainer) {
       getToken().then(token => {
         if (!token) return;
-        return fetch(`/api/gtm/workspaces?containerPath=${selectedContainer}`, { headers: { Authorization: `Bearer ${token}` } })
+        const projQuery = project?.id ? `&projectId=${encodeURIComponent(project.id)}` : '';
+        return fetch(`/api/gtm/workspaces?containerPath=${encodeURIComponent(selectedContainer)}${projQuery}`, { headers: { Authorization: `Bearer ${token}` } })
           .then(async res => {
             const data = await res.json();
             if (!res.ok) {
-              alert(`Error fetching workspaces: ${data.error?.message || data.error || 'Unknown error'}`);
+              if (!project) {
+                alert(`Error fetching workspaces: ${data.error?.message || data.error || 'Unknown error'}`);
+              }
               setWorkspaces([]);
               return;
             }
             const fetchedWorkspaces = data.workspace || [];
             setWorkspaces(fetchedWorkspaces);
             // Check if the currently selected workspace is still valid
-            if (selectedWorkspace) {
+            if (selectedWorkspace && !project) {
               const isValid = fetchedWorkspaces.some((w: any) => `${selectedContainer}/workspaces/${w.workspaceId}` === selectedWorkspace);
               if (!isValid) {
                 setSelectedWorkspace('');
@@ -479,7 +488,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     } else {
       setWorkspaces([]);
     }
-  }, [hasGoogleAuth, selectedContainer, isSandboxMode]);
+  }, [hasGoogleAuth, selectedContainer, isSandboxMode, project?.id]);
 
   // Audit State
   const [isAuditOpen, setIsAuditOpen] = useState(false);
@@ -541,11 +550,18 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     const checkAuth = async () => {
       const token = await getToken();
       if (!token) return;
-      const res = await fetch('/api/auth/status', {
+      const statusUrl = project?.id
+        ? `/api/auth/status?projectId=${encodeURIComponent(project.id)}`
+        : '/api/auth/status';
+      const res = await fetch(statusUrl, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
-      setHasGoogleAuth(data.hasAuth);
+      setHasGoogleAuth(Boolean(data.hasAuth));
+      setUsingSharedConnection(Boolean(data.usingSharedConnection));
+      if (data.ownerTier) {
+        setStatusOwnerTier(data.ownerTier);
+      }
       if (data.hasAuth) {
         fetchAccounts();
       }
@@ -566,13 +582,18 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
       }
     };
     checkAuth();
-  }, [location, isLoaded, user?.id]);
+  }, [location, isLoaded, user?.id, project?.id]);
+
+  const effectiveTier: 'free' | 'pro' | 'custom' = project?.ownerTier || statusOwnerTier || userTier;
 
   const fetchAccounts = async () => {
     try {
       const token = await getToken();
       if (!token) return;
-      const res = await fetch('/api/gtm/accounts', {
+      const acctUrl = project?.id
+        ? `/api/gtm/accounts?projectId=${encodeURIComponent(project.id)}`
+        : '/api/gtm/accounts';
+      const res = await fetch(acctUrl, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -606,7 +627,8 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     setIsNewGtmConfig(false);
     
     const token = await getToken();
-    const res = await fetch(`/api/gtm/containers?accountId=${accountId}`, {
+    const projQuery = project?.id ? `&projectId=${encodeURIComponent(project.id)}` : '';
+    const res = await fetch(`/api/gtm/containers?accountId=${encodeURIComponent(accountId)}${projQuery}`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const data = await res.json();
@@ -625,7 +647,8 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     setSelectedWorkspace('');
 
     const token = await getToken();
-    const res = await fetch(`/api/gtm/workspaces?containerPath=${containerPath}`, {
+    const projQuery = project?.id ? `&projectId=${encodeURIComponent(project.id)}` : '';
+    const res = await fetch(`/api/gtm/workspaces?containerPath=${encodeURIComponent(containerPath)}${projQuery}`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const data = await res.json();
@@ -651,6 +674,10 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
   };
 
   const handleRunAudit = async () => {
+    if (isViewer) {
+      alert('Viewers have read-only access. Click any saved report in Recent Audits below to inspect or export PDFs.');
+      return;
+    }
     if (!selectedWorkspace && !isSandboxMode) return;
 
     if (isSandboxMode) {
@@ -677,7 +704,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
       return;
     }
 
-    if (userTier === 'free' && recentAudits.length >= 5) {
+    if (effectiveTier === 'free' && recentAudits.length >= 5) {
       alert("You have reached your limit of 5 free GTM workspace audits. Please choose a plan in Billing to continue.");
       window.location.href = '/billing';
       return;
@@ -688,11 +715,12 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     setAuditLoading(true);
     
     const activeContainerObj = containers.find(c => `accounts/${selectedAccount}/containers/${c.containerId}` === selectedContainer);
-    setAuditGtmId(activeContainerObj ? activeContainerObj.publicId : 'GTM-XXXXX');
+    setAuditGtmId(activeContainerObj?.publicId || project?.gtm_container_public_id || 'GTM-XXXXX');
 
     try {
       const token = await getToken();
-      const res = await fetch(`/api/gtm/audit?containerPath=${selectedWorkspace}`, {
+      const projQuery = project?.id ? `&projectId=${encodeURIComponent(project.id)}` : '';
+      const res = await fetch(`/api/gtm/audit?containerPath=${encodeURIComponent(selectedWorkspace)}${projQuery}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -746,7 +774,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
       const res = await fetch('/api/gtm/verify-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ containerPath: selectedWorkspace, measurementId })
+        body: JSON.stringify({ containerPath: selectedWorkspace, measurementId, projectId: project?.id })
       });
       const data = await res.json();
       if (res.ok && data.isConfigured) {
@@ -793,7 +821,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
     }
 
     // Tier validations: Free tier allows Base GA4 Config + Basic & Outbound Clicks on 1 distinct GTM account
-    if (userTier === 'free') {
+    if (effectiveTier === 'free') {
       const hasDisallowedModule = Array.from(selectedModules).some((id) => !id.startsWith('basic_'));
       if (hasDisallowedModule || customEventsList.length > 0) {
         alert("Free plan includes Base GA4 Config and Basic & Outbound Clicks tracking. Upgrade to Pro for premium tracking modules and custom form events.");
@@ -801,7 +829,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
       }
     }
 
-    if (userTier === 'pro' && deploymentCount >= 10) {
+    if (effectiveTier === 'pro' && deploymentCount >= 10 && (!project || project.accessSource === 'owner')) {
       alert("Pro tier limit reached: You can only deploy to 10 distinct GTM accounts. Please choose a plan in Billing to upgrade.");
       window.location.href = '/billing';
       return;
@@ -819,6 +847,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
+          projectId: project?.id,
           moduleIds: Array.from(selectedModules),
           moduleConfigs: Array.from(selectedModules).map(id => ({ 
             id, 
@@ -870,7 +899,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
           setDeploymentLogs(prev => [...prev, { status: 'info', message: `Deploying variable: ${variable.name}` }]);
           const vRes = await fetch('/api/gtm/deploy-item', {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({ type: 'variable', containerPath: selectedWorkspace, payload })
+            body: JSON.stringify({ type: 'variable', containerPath: selectedWorkspace, payload, projectId: project?.id })
           });
           const vData = await vRes.json();
           if (!vRes.ok && !isDuplicateError(vData)) {
@@ -901,7 +930,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
           setDeploymentLogs(prev => [...prev, { status: 'info', message: `Deploying trigger: ${trigger.name}` }]);
           const tRes = await fetch('/api/gtm/deploy-item', {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({ type: 'trigger', containerPath: selectedWorkspace, payload })
+            body: JSON.stringify({ type: 'trigger', containerPath: selectedWorkspace, payload, projectId: project?.id })
           });
           const tData = await tRes.json();
           if (!tRes.ok && !isDuplicateError(tData)) {
@@ -922,7 +951,8 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
         // Tags
         if ((tpl.tags?.length || 0) > 0) {
           // Fetch existing triggers from GTM to correctly map names to their real Google-assigned IDs
-          const auditRes = await fetch(`/api/gtm/audit?containerPath=${selectedWorkspace}`, {
+          const projQuery = project?.id ? `&projectId=${encodeURIComponent(project.id)}` : '';
+          const auditRes = await fetch(`/api/gtm/audit?containerPath=${encodeURIComponent(selectedWorkspace)}${projQuery}`, {
             headers: { Authorization: `Bearer ${token}` }
           });
           const auditData = await auditRes.json();
@@ -952,7 +982,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
             setDeploymentLogs(prev => [...prev, { status: 'info', message: `Deploying tag: ${tag.name}` }]);
             const tgRes = await fetch('/api/gtm/deploy-item', {
               method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-              body: JSON.stringify({ type: 'tag', containerPath: selectedWorkspace, payload })
+              body: JSON.stringify({ type: 'tag', containerPath: selectedWorkspace, payload, projectId: project?.id })
             });
             const tgData = await tgRes.json();
             if (!tgRes.ok && !isDuplicateError(tgData)) {
@@ -1088,7 +1118,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
           </div>
         </motion.div>
 
-        {userTier === 'free' && (
+        {effectiveTier === 'free' && (
           <div className="free-tier-banner">
             <div className="free-tier-banner-main">
               <div className="free-tier-banner-icon">
@@ -1131,62 +1161,94 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
             animate={{ opacity: 1 }}
             className="dashboard-content"
           >
-            <div className="status-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="status-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                 <CheckCircle2 className="status-icon" style={{ margin: 0 }} />
                 <div>
-                  <h3 className="status-title" style={{ margin: 0, marginBottom: '0.25rem' }}>Google Account Connected</h3>
-                  <p className="status-description" style={{ margin: 0 }}>We have securely saved your OAuth refresh token to the Cloudflare D1 Edge.</p>
+                  <h3 className="status-title" style={{ margin: 0, marginBottom: '0.25rem' }}>
+                    {usingSharedConnection || (project && project.accessSource !== 'owner')
+                      ? 'Shared Project Google Connection Active'
+                      : 'Google Account Connected'}
+                  </h3>
+                  <p className="status-description" style={{ margin: 0 }}>
+                    {usingSharedConnection || (project && project.accessSource !== 'owner')
+                      ? 'Authenticated by the project/organization owner via Cloudflare D1 — you do not need personal GTM or GA4 access.'
+                      : 'We have securely saved your OAuth refresh token to the Cloudflare D1 Edge.'}
+                  </p>
                 </div>
               </div>
-              <button 
-                onClick={async () => {
-                  try {
-                    if (isSandboxMode) {
-                      setSandboxGoogleConnected(false);
-                    } else {
-                      await disconnectGoogleOAuth(getToken);
+              {!(usingSharedConnection || (project && project.accessSource !== 'owner')) && (
+                <button
+                  onClick={async () => {
+                    try {
+                      if (isSandboxMode) {
+                        setSandboxGoogleConnected(false);
+                      } else {
+                        await disconnectGoogleOAuth(getToken);
+                      }
+                      setHasGoogleAuth(false);
+                      setAccounts([]);
+                      setContainers([]);
+                      setWorkspaces([]);
+                      setSelectedAccount('');
+                      setSelectedContainer('');
+                      setSelectedWorkspace('');
+                    } catch (err: any) {
+                      alert(err?.message || 'Failed to disconnect Google account');
                     }
-                    setHasGoogleAuth(false);
-                    setAccounts([]);
-                    setContainers([]);
-                    setWorkspaces([]);
-                    setSelectedAccount('');
-                    setSelectedContainer('');
-                    setSelectedWorkspace('');
-                  } catch (err: any) {
-                    alert(err?.message || 'Failed to disconnect Google account');
-                  }
-                }}
+                  }}
+                  style={{
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    color: '#ef4444',
+                    border: '1px solid rgba(239, 68, 68, 0.2)',
+                    padding: '0.5rem 1rem',
+                    borderRadius: '0.5rem',
+                    fontSize: '0.875rem',
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    whiteSpace: 'nowrap'
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)';
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
+                  }}
+                >
+                  Disconnect
+                </button>
+              )}
+            </div>
+
+            {isViewer && (
+              <div
                 style={{
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  color: '#ef4444',
-                  border: '1px solid rgba(239, 68, 68, 0.2)',
-                  padding: '0.5rem 1rem',
-                  borderRadius: '0.5rem',
-                  fontSize: '0.875rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  whiteSpace: 'nowrap'
-                }}
-                onMouseOver={(e) => {
-                  e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)';
-                }}
-                onMouseOut={(e) => {
-                  e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
+                  marginBottom: '1rem',
+                  padding: '0.85rem 1.1rem',
+                  borderRadius: '10px',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  border: '1px solid rgba(245, 158, 11, 0.28)',
+                  color: '#FBBF24',
+                  fontSize: '0.84rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.6rem'
                 }}
               >
-                Disconnect
-              </button>
-            </div>
+                <ShieldAlert size={16} style={{ flexShrink: 0 }} />
+                <span>
+                  You have <strong>Viewer (Read-Only)</strong> access to this project. You can inspect saved GTM audit reports and download PDFs below, while live scans and tag deployments require Editor or Admin access.
+                </span>
+              </div>
+            )}
 
             {/* Selection Flow */}
             <div className="selection-card">
               <div className="selection-header">
                 <h3 className="section-title" style={{ margin: 0 }}>Select Target Workspace</h3>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  {userTier === 'free' && (
+                  {effectiveTier === 'free' && (
                     <span style={{
                       fontSize: '0.75rem',
                       fontWeight: 600,
@@ -1206,8 +1268,14 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                   <button 
                     className="btn-audit" 
                     onClick={handleRunAudit}
-                    disabled={!selectedWorkspace || (userTier === 'free' && recentAudits.length >= 5)}
-                    title={userTier === 'free' && recentAudits.length >= 5 ? 'You have used all 5 free audits' : undefined}
+                    disabled={isViewer || !selectedWorkspace || (effectiveTier === 'free' && recentAudits.length >= 5)}
+                    title={
+                      isViewer
+                        ? 'Viewers have read-only access'
+                        : effectiveTier === 'free' && recentAudits.length >= 5
+                          ? 'You have used all 5 free audits'
+                          : undefined
+                    }
                   >
                     <Activity className="w-4 h-4 mr-2 inline" /> Run Audit
                   </button>
@@ -1221,6 +1289,11 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                   onChange={(e) => handleAccountSelect(e.target.value)}
                 >
                   <option value="" disabled>Select Account</option>
+                  {selectedAccount && !accounts.some(acc => acc.accountId === selectedAccount) && (
+                    <option value={selectedAccount}>
+                      {project?.gtm_account_name || `GTM Account (${selectedAccount})`}
+                    </option>
+                  )}
                   {accounts.map(acc => (
                     <option key={acc.accountId} value={acc.accountId}>{acc.name}</option>
                   ))}
@@ -1235,6 +1308,11 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                   disabled={!selectedAccount}
                 >
                   <option value="" disabled>Select Container</option>
+                  {selectedContainer && !containers.some(c => `accounts/${selectedAccount}/containers/${c.containerId}` === selectedContainer) && (
+                    <option value={selectedContainer}>
+                      {project?.gtm_container_name || project?.gtm_container_public_id || selectedContainer}
+                    </option>
+                  )}
                   {containers.map(c => (
                     <option key={c.containerId} value={`accounts/${selectedAccount}/containers/${c.containerId}`}>
                       {c.name}
@@ -1256,6 +1334,11 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                   disabled={!selectedContainer}
                 >
                   <option value="" disabled>Select Workspace</option>
+                  {selectedWorkspace && !workspaces.some(w => `${selectedContainer}/workspaces/${w.workspaceId}` === selectedWorkspace) && (
+                    <option value={selectedWorkspace}>
+                      {project?.gtm_workspace_name || 'Default Workspace'}
+                    </option>
+                  )}
                   {workspaces.map(w => (
                     <option key={w.workspaceId} value={`${selectedContainer}/workspaces/${w.workspaceId}`}>
                       {w.name}
@@ -1290,7 +1373,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                     </div>
                     <button 
                       onClick={handleVerifyConfig} 
-                      disabled={verifyStatus === 'loading' || verifyStatus === 'configured' || !selectedWorkspace}
+                      disabled={isViewer || verifyStatus === 'loading' || verifyStatus === 'configured' || !selectedWorkspace}
                       className="btn-oauth" 
                       style={{ 
                         padding: '0.5rem 1rem', 
@@ -1298,7 +1381,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                         marginTop: 0,
                         backgroundColor: verifyStatus === 'configured' ? '#10B981' : 'white',
                         color: verifyStatus === 'configured' ? 'white' : 'black',
-                        cursor: verifyStatus === 'configured' ? 'not-allowed' : 'pointer'
+                        cursor: isViewer || verifyStatus === 'configured' ? 'not-allowed' : 'pointer'
                       }}
                     >
                       {verifyStatus === 'loading' ? 'Checking...' : verifyStatus === 'configured' ? 'Verified' : 'Verify'}
@@ -1444,7 +1527,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                                   const renderModule = (m: any, isSubModule = false) => {
                                     const isSelected = selectedModules.has(m.id);
                                     const isDeployed = deployedModules.has(m.id);
-                                    const isLocked = userTier === 'free' && !m.id.startsWith('basic_');
+                                    const isLocked = effectiveTier === 'free' && !m.id.startsWith('basic_');
                                   const isGroup = !!m.subModules;
                                   const isExpanded = isGroup && expandedGroups.has(m.id);
                                   const hasSelectedSub = isGroup && m.subModules.some((sub: any) => selectedModules.has(sub.id));
@@ -1608,19 +1691,19 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                               <FileText className="w-4 h-4 text-gray-400" />
                               <span style={{ fontWeight: 600 }}>Custom Form Event Names (Optional)</span>
-                              {userTier === 'free' && (
+                              {effectiveTier === 'free' && (
                                 <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 600, background: 'rgba(0, 240, 255, 0.1)', color: '#00F0FF', padding: '2px 6px', borderRadius: '4px' }}>Pro</span>
                               )}
                             </div>
                             <div className="input-wrapper" style={{ maxWidth: '100%', marginTop: '0.5rem' }}>
                               <input 
                                 type="text" 
-                                placeholder={userTier === 'free' ? 'Upgrade to Pro to deploy custom form events' : 'e.g. Event rfp, Newsletter submit'}
+                                placeholder={effectiveTier === 'free' ? 'Upgrade to Pro to deploy custom form events' : 'e.g. Event rfp, Newsletter submit'}
                                 value={customFormEventsText}
                                 onChange={(e) => setCustomFormEventsText(e.target.value)}
-                                disabled={userTier === 'free'}
+                                disabled={effectiveTier === 'free' || isViewer}
                                 className="module-input"
-                                style={{ paddingLeft: '1rem', opacity: userTier === 'free' ? 0.55 : 1, cursor: userTier === 'free' ? 'not-allowed' : undefined }}
+                                style={{ paddingLeft: '1rem', opacity: effectiveTier === 'free' || isViewer ? 0.55 : 1, cursor: effectiveTier === 'free' || isViewer ? 'not-allowed' : undefined }}
                               />
                             </div>
                             <span className="mod-desc" style={{ display: 'block', marginTop: '0.75rem', color: '#94a3b8' }}>
@@ -1641,7 +1724,7 @@ export const Dashboard: React.FC<{ project?: Project }> = ({ project }) => {
               <div className="bulk-actions">
                 <button 
                   onClick={handleBulkDeploy} 
-                  disabled={deploying || !selectedWorkspace || (selectedModules.size === 0 && customFormEventsText.trim().length === 0 && (!isNewGtmConfig || verifyStatus !== 'not_configured'))}
+                  disabled={isViewer || deploying || !selectedWorkspace || (selectedModules.size === 0 && customFormEventsText.trim().length === 0 && (!isNewGtmConfig || verifyStatus !== 'not_configured'))}
                   className="btn-oauth"
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                 >

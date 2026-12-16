@@ -74,8 +74,11 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
     setMeasurementId(project.measurement_id || '');
   }, [project]);
 
+  const isViewer = project.accessRole === 'viewer';
+  const effectiveGoogleConnected = googleConnected || Boolean(project.ownerGoogleConnected);
+
   useEffect(() => {
-    if (!googleConnected && !isSandboxMode) return;
+    if (!effectiveGoogleConnected && !isSandboxMode) return;
     if (isSandboxMode) {
       setGa4Properties(SANDBOX_GA4_PROPERTIES);
       setGtmAccounts(SANDBOX_GTM_ACCOUNTS);
@@ -86,9 +89,10 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
         const token = await getToken();
         if (!token) return;
         const headers = { Authorization: `Bearer ${token}` };
+        const projQuery = `?projectId=${encodeURIComponent(project.id)}`;
         const [ga4Res, gtmRes] = await Promise.all([
-          fetch('/api/ga4/properties', { headers }),
-          fetch('/api/gtm/accounts', { headers })
+          fetch(`/api/ga4/properties${projQuery}`, { headers }),
+          fetch(`/api/gtm/accounts${projQuery}`, { headers })
         ]);
         const ga4Data = await ga4Res.json().catch(() => ({}));
         const gtmData = await gtmRes.json().catch(() => ({}));
@@ -97,7 +101,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
       } catch (_) {}
     };
     fetchLists();
-  }, [googleConnected, isSandboxMode, getToken]);
+  }, [effectiveGoogleConnected, isSandboxMode, project.id, getToken]);
 
   useEffect(() => {
     if (!gtmAccountId) {
@@ -111,7 +115,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
     const loadContainers = async () => {
       try {
         const token = await getToken();
-        const res = await fetch(`/api/gtm/containers?accountId=${gtmAccountId}`, {
+        const res = await fetch(`/api/gtm/containers?accountId=${encodeURIComponent(gtmAccountId)}&projectId=${encodeURIComponent(project.id)}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json().catch(() => ({}));
@@ -119,7 +123,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
       } catch (_) {}
     };
     loadContainers();
-  }, [gtmAccountId, isSandboxMode, getToken]);
+  }, [gtmAccountId, isSandboxMode, project.id, getToken]);
 
   useEffect(() => {
     if (!gtmAccountId || !gtmContainerId) {
@@ -135,7 +139,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
         const token = await getToken();
         const containerPath = `accounts/${gtmAccountId}/containers/${gtmContainerId}`;
         const res = await fetch(
-          `/api/gtm/workspaces?containerPath=${encodeURIComponent(containerPath)}`,
+          `/api/gtm/workspaces?containerPath=${encodeURIComponent(containerPath)}&projectId=${encodeURIComponent(project.id)}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const data = await res.json().catch(() => ({}));
@@ -145,7 +149,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
       }
     };
     loadWorkspaces();
-  }, [gtmAccountId, gtmContainerId, isSandboxMode, getToken]);
+  }, [gtmAccountId, gtmContainerId, isSandboxMode, project.id, getToken]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -411,7 +415,11 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '1rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
             <h3 style={{ margin: 0, color: 'white', fontSize: '1.15rem' }}>Google Analytics 4 &amp; GTM Bindings</h3>
             {!isSandboxMode && (
-              googleConnected ? (
+              project.accessSource !== 'owner' && project.ownerGoogleConnected && !googleConnected ? (
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#34D399' }}>
+                  Using Project Owner&apos;s Google Connection (D1)
+                </span>
+              ) : googleConnected ? (
                 <button
                   type="button"
                   onClick={async () => {
@@ -554,7 +562,13 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="submit" disabled={saving} className="btn-deploy-bulk" style={{ marginTop: 0 }}>
+            <button
+              type="submit"
+              disabled={saving || isViewer}
+              title={isViewer ? 'Viewers have read-only access' : undefined}
+              className="btn-deploy-bulk"
+              style={{ marginTop: 0, opacity: isViewer ? 0.55 : 1, cursor: isViewer ? 'not-allowed' : undefined }}
+            >
               {saving ? (
                 <>
                   <Loader2 className="animate-spin" size={17} style={{ marginRight: '0.4rem' }} /> Saving...
@@ -589,7 +603,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
               <button
                 type="button"
                 onClick={handleTrashProject}
-                disabled={deleting}
+                disabled={deleting || isViewer}
                 style={{
                   padding: 'var(--btn-padding)',
                   minHeight: 'var(--btn-min-height)',
@@ -611,7 +625,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({ project }) => 
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                disabled={deleting}
+                disabled={deleting || isViewer}
                 style={{
                   padding: 'var(--btn-padding)',
                   minHeight: 'var(--btn-min-height)',

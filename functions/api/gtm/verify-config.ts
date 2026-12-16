@@ -1,4 +1,4 @@
-import { getGoogleAccessToken } from './_utils';
+import { resolveGoogleTokenContext, getErrorStatus } from './_utils';
 import { isValidGtmWorkspacePath } from '../_security';
 
 export async function onRequest(context) {
@@ -9,7 +9,7 @@ export async function onRequest(context) {
   }
 
   try {
-    const { containerPath, measurementId } = await request.json();
+    const { containerPath, measurementId, projectId } = await request.json();
 
     if (!isValidGtmWorkspacePath(containerPath) || !measurementId) {
       return new Response(JSON.stringify({ error: 'Missing or invalid required fields' }), {
@@ -18,7 +18,10 @@ export async function onRequest(context) {
       });
     }
 
-    const accessToken = await getGoogleAccessToken(env, request);
+    const { accessToken } = await resolveGoogleTokenContext(env, request, {
+      projectId: typeof projectId === 'string' ? projectId.trim() || null : null,
+      requireEdit: false
+    });
     const authHeader = `Bearer ${accessToken}`;
     
     // Fetch existing variables and tags from the container
@@ -78,8 +81,11 @@ export async function onRequest(context) {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
-  } catch (e) {
-    console.error("Internal Server Error:", e.message);
-    return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  } catch (e: any) {
+    console.error("Internal Server Error:", e?.message);
+    return new Response(JSON.stringify({ error: e?.message || 'Verification failed' }), {
+      status: getErrorStatus(e, 500),
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
 }

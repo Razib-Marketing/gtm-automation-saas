@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS projects (
     ga4_property_id TEXT,
     ga4_property_name TEXT,
     measurement_id TEXT,
+    google_owner_user_id TEXT,
     status TEXT DEFAULT 'active',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -125,4 +126,29 @@ CREATE TABLE IF NOT EXISTS ga4_audit_logs (
     passed_count INTEGER DEFAULT 0,
     raw_data TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Shared Project GA4 Analytics Snapshots (Cached in D1 for team access)
+CREATE TABLE IF NOT EXISTS project_analytics_snapshots (
+    project_id TEXT PRIMARY KEY,
+    property_id TEXT NOT NULL,
+    summary_json TEXT NOT NULL,
+    chart_data_json TEXT NOT NULL,
+    top_events_json TEXT NOT NULL,
+    synced_by_user_id TEXT,
+    synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Shared Project GTM Workspace Snapshots (Cached in D1 for team access)
+CREATE TABLE IF NOT EXISTS project_gtm_snapshots (
+    project_id TEXT PRIMARY KEY,
+    container_path TEXT NOT NULL,
+    gtm_public_id TEXT,
+    tags_json TEXT NOT NULL,
+    triggers_json TEXT NOT NULL,
+    variables_json TEXT NOT NULL,
+    synced_by_user_id TEXT,
+    synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
